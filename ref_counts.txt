@@ -1,0 +1,39 @@
+╭─────────────┬──────────╮
+│ file        │ 15e67237 │
+│ execve      │ 1        │
+│ file_create │ 0        │
+│ connect     │ 28       │
+│ send_data   │ 9286     │
+│ dns_query   │ 2        │
+│ kill        │ 0        │
+│ bpf         │ 0        │
+│ mmap_exec   │ 0        │
+│ prctl       │ 0        │
+│ ioc         │ 0        │
+╰─────────────┴──────────╯
+╭─────────────┬──────────╮
+│ file        │ 17d8569d │
+│ execve      │ 3        │
+│ file_create │ 0        │
+│ connect     │ 10       │
+│ send_data   │ 6        │
+│ dns_query   │ 2        │
+│ kill        │ 0        │
+│ bpf         │ 0        │
+│ mmap_exec   │ 0        │
+│ prctl       │ 0        │
+│ ioc         │ 0        │
+╰─────────────┴──────────╯
+╭─────────────┬──────╮
+│ file        │ logs │
+│ execve      │ 0    │
+│ file_create │ 0    │
+│ connect     │ 1    │
+│ send_data   │ 25   │
+│ dns_query   │ 0    │
+│ kill        │ 0    │
+│ bpf         │ 0    │
+│ mmap_exec   │ 0    │
+│ prctl       │ 0    │
+│ ioc         │ 0    │
+╰─────────────┴──────╯
