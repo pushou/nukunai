@@ -1,0 +1,12 @@
+{
+  "execve": 0,
+  "file_create": 0,
+  "connect": 1,
+  "send_data": 1427,
+  "dns_query": 0,
+  "kill": 0,
+  "bpf_prog_load": 0,
+  "mmap_exec": 0,
+  "prctl": 0,
+  "ioc": 0
+}

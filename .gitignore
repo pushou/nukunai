@@ -7,6 +7,10 @@ __pycache__/
 
 # Répertoire de logs analysés et résultats de scan (à ne jamais versionner)
 logs/
+scanresult*/
+
+# Artefacts de compilation Rust
+rust-version/target/
 
 # Configuration locale de sessions / thèmes (UI, non liée aux scripts)
 sessions/

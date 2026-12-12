@@ -104,9 +104,10 @@ pub fn r_filecreate_webshell() -> Expr {
         lit(r"^/var/www(/|$)|^/srv/www(/|$)|^/usr/share/nginx/html(/|$)|^/usr/share/apache2(/|$)|^/opt/[^/]*/(htdocs|www|public_html|webroot)(/|$)"),
         true,
     );
-    let ext = col("main_path")
-        .str()
-        .contains(lit(r"\.(php|php5|php7|phtml|asp|aspx|jsp|cgi|py|rb|pl)$"), true);
+    let ext = col("main_path").str().contains(
+        lit(r"\.(php|php5|php7|phtml|asp|aspx|jsp|cgi|py|rb|pl)$"),
+        true,
+    );
     docroot.and(ext)
 }
 
@@ -134,17 +135,22 @@ pub fn r_ev_filecreate_hidden_tmp() -> &'static str {
 /// T1095 / T1496 — ports C2 / backdoor / Tor / mining pools. Le test dst_public
 /// est appliqué par le moteur.
 pub const UNUSUAL_PORTS: [u16; 25] = [
-    4444, 4445, 6667, 31337, 9001, 8888, 8443, 1337, 2222, 161, 137, 445, 9999, 49152, 9050,
-    9051, 9150, 5555, 7777, 14444, 14433, 45700, 3256, 20535, 3333,
+    4444, 4445, 6667, 31337, 9001, 8888, 8443, 1337, 2222, 161, 137, 445, 9999, 49152, 9050, 9051,
+    9150, 5555, 7777, 14444, 14433, 45700, 3256, 20535, 3333,
 ];
 
 pub fn r_connect_unusual_port() -> Expr {
     // polars n'a pas de dtype u16 : les ports sont portes en Int32.
     let ports = Series::new(
         PlSmallStr::from_static("dst_port"),
-        UNUSUAL_PORTS.iter().map(|&p| p as i32).collect::<Vec<i32>>(),
+        UNUSUAL_PORTS
+            .iter()
+            .map(|&p| p as i32)
+            .collect::<Vec<i32>>(),
     );
-    col("dst_port").is_in(lit(ports), false)
+    // implode(true) : evite le Deprecation polars 0.55 sur is_in a collection
+    // de meme datatype (semantique identique a pl.col("dst_port").is_in([...])).
+    col("dst_port").is_in(lit(ports).implode(true), false)
 }
 
 pub fn r_ev_connect_unusual_port() -> &'static str {

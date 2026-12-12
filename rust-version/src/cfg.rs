@@ -48,20 +48,68 @@ pub fn default_defs() -> Cfg {
     Cfg {
         // vrais agents / services de plateforme a retirer du bruit.
         legit_agents: vec![
-            "dpkg", "dpkg-deb", "dpkg-db-backup", "dpkg-trigger", "apt",
-            "apt-get", "apt-cache", "apt-key", "gitlab-runner",
-            "gitlab-workhorse", "gitlab-shell", "git", "dockerd", "containerd",
-            "containerd-shim", "containerd-shim-runc-v2", "runc",
-            "runc:[0:PARENT]", "runc:[1:CHILD]", "runc:[2:INIT]", "docker-init",
-            "6", "systemd", "systemctl", "journalctl", "wazuh-agent",
-            "wazuh-check-mk", "wazuh-agentd", "wazuh-modulesd", "wazuh-syscheckd",
-            "wazuh-logcollec", "wazuh-analysisd", "wazuh-execd", "wazuh-db",
-            "wazuh-authd", "crowdsec", "cscli", "splunk", "splunkforwarder",
-            "check_mk_agent", "cmk-agent-ctl", "sqv", "nginx", "nginx-worker",
-            "sshd", "sshd-auth", "cron", "crond", "dbus-daemon", "polkitd",
-            "NetworkManager", "unattended-upgrade", "chronyd", "chrony",
-            "systemd-timesyn", "systemd-timesyncd", "auditd", "auditctl",
-            "auditd-manager", "augenrules", "aureport", "ausearch",
+            "dpkg",
+            "dpkg-deb",
+            "dpkg-db-backup",
+            "dpkg-trigger",
+            "apt",
+            "apt-get",
+            "apt-cache",
+            "apt-key",
+            "gitlab-runner",
+            "gitlab-workhorse",
+            "gitlab-shell",
+            "git",
+            "dockerd",
+            "containerd",
+            "containerd-shim",
+            "containerd-shim-runc-v2",
+            "runc",
+            "runc:[0:PARENT]",
+            "runc:[1:CHILD]",
+            "runc:[2:INIT]",
+            "docker-init",
+            "6",
+            "systemd",
+            "systemctl",
+            "journalctl",
+            "wazuh-agent",
+            "wazuh-check-mk",
+            "wazuh-agentd",
+            "wazuh-modulesd",
+            "wazuh-syscheckd",
+            "wazuh-logcollec",
+            "wazuh-analysisd",
+            "wazuh-execd",
+            "wazuh-db",
+            "wazuh-authd",
+            "crowdsec",
+            "cscli",
+            "splunk",
+            "splunkforwarder",
+            "check_mk_agent",
+            "cmk-agent-ctl",
+            "sqv",
+            "nginx",
+            "nginx-worker",
+            "sshd",
+            "sshd-auth",
+            "cron",
+            "crond",
+            "dbus-daemon",
+            "polkitd",
+            "NetworkManager",
+            "unattended-upgrade",
+            "chronyd",
+            "chrony",
+            "systemd-timesyn",
+            "systemd-timesyncd",
+            "auditd",
+            "auditctl",
+            "auditd-manager",
+            "augenrules",
+            "aureport",
+            "ausearch",
         ]
         .into_iter()
         .map(String::from)
@@ -69,19 +117,94 @@ pub fn default_defs() -> Cfg {
         // utilitaires banaux / commandes systeme standard. Benins UNIQUEMENT
         // s'ils viennent d'une chaine legitime (voir not_legit).
         benign_utilities: vec![
-            "docker", "grep", "sed", "cat", "tar", "gzip", "bzip2", "xz", "gpg",
-            "gpgv", "gpgconf", "sh", "bash", "curl", "wget", "chmod", "chown",
-            "install", "cp", "mv", "rm", "cmp", "mktemp", "rmdir", "touch",
-            "mkdir", "ln", "readlink", "basename", "dirname", "date", "sleep",
-            "printf", "echo", "nproc", "lsblk", "df", "free", "pgrep", "ps",
-            "ss", "ip", "hostname", "uname", "stat", "awk", "python3",
-            "python", "perl", "timedatectl", "tr", "cut", "postconf", "find",
-            "wc", "du", "ls", "locale", "paste", "head", "sort", "timeout",
-            "dmsetup", "nohup", "ipmitool", "netstat", "last", "iptables",
-            "ip6tables", "nft", "findmnt", "sysctl", "unix_chkpwd", "crontab",
-            "login", "systemd-timesyn", "sshd-session", "sftp-server", "su",
-            "gpg-agent", "loginctl", "udevadm", "vim", "view", "sed", "nano",
-            "fuser", "sudo",
+            "docker",
+            "grep",
+            "sed",
+            "cat",
+            "tar",
+            "gzip",
+            "bzip2",
+            "xz",
+            "gpg",
+            "gpgv",
+            "gpgconf",
+            "sh",
+            "bash",
+            "curl",
+            "wget",
+            "chmod",
+            "chown",
+            "install",
+            "cp",
+            "mv",
+            "rm",
+            "cmp",
+            "mktemp",
+            "rmdir",
+            "touch",
+            "mkdir",
+            "ln",
+            "readlink",
+            "basename",
+            "dirname",
+            "date",
+            "sleep",
+            "printf",
+            "echo",
+            "nproc",
+            "lsblk",
+            "df",
+            "free",
+            "pgrep",
+            "ps",
+            "ss",
+            "ip",
+            "hostname",
+            "uname",
+            "stat",
+            "awk",
+            "python3",
+            "python",
+            "perl",
+            "timedatectl",
+            "tr",
+            "cut",
+            "postconf",
+            "find",
+            "wc",
+            "du",
+            "ls",
+            "locale",
+            "paste",
+            "head",
+            "sort",
+            "timeout",
+            "dmsetup",
+            "nohup",
+            "ipmitool",
+            "netstat",
+            "last",
+            "iptables",
+            "ip6tables",
+            "nft",
+            "findmnt",
+            "sysctl",
+            "unix_chkpwd",
+            "crontab",
+            "login",
+            "systemd-timesyn",
+            "sshd-session",
+            "sftp-server",
+            "su",
+            "gpg-agent",
+            "loginctl",
+            "udevadm",
+            "vim",
+            "view",
+            "sed",
+            "nano",
+            "fuser",
+            "sudo",
         ]
         .into_iter()
         .map(String::from)
@@ -91,20 +214,38 @@ pub fn default_defs() -> Cfg {
         // EGRESS network ALLOWLIST : destinations publiques CONNUES/BENIGNES
         // (prefixes d'IP, CDN/miroirs/depots).
         allowlist_public_networks: vec![
-            "151.101.", "151.101", // crates.io / static.rust-lang.org (Fastly)
-            "140.82.", "185.199.", // GitHub
-            "172.65.", "104.18.", "172.64.", // GitLab (Cloudflare)
-            "104.16.", "104.17.", "104.19.", // Cloudflare public
-            "2a04:4e42", // Cloudflare IPv6 (crates.io egress)
+            "151.101.",
+            "151.101", // crates.io / static.rust-lang.org (Fastly)
+            "140.82.",
+            "185.199.", // GitHub
+            "172.65.",
+            "104.18.",
+            "172.64.", // GitLab (Cloudflare)
+            "104.16.",
+            "104.17.",
+            "104.19.",                // Cloudflare public
+            "2a04:4e42",              // Cloudflare IPv6 (crates.io egress)
             "registry.iutbeziers.fr", // Docker Hub / docker.io registry mirror
-            "52.85.", "52.84.", "52.222.", // aws CloudFront (apt Debian)
-            "3.174.", "18.161.", "18.160.", // aws global accelerator (apt Debian)
-            "13.248.", "13.224.", "13.35.", // aws CloudFront (apt Debian)
-            "99.86.", "3.162.", // aws CloudFront (apt Debian mirrors)
-            "143.204.", "99.84.", "99.83.", // aws CloudFront (apt Debian)
-            "76.223.", "15.197.", "3.33.", // aws Global Accelerator/CloudFront (apt Debian)
-            "172.67.", "104.21.", // Cloudflare (apt Debian deb.debian.org)
-            "10.6.", // NTP/paquets/miroirs locaux
+            "52.85.",
+            "52.84.",
+            "52.222.", // aws CloudFront (apt Debian)
+            "3.174.",
+            "18.161.",
+            "18.160.", // aws global accelerator (apt Debian)
+            "13.248.",
+            "13.224.",
+            "13.35.", // aws CloudFront (apt Debian)
+            "99.86.",
+            "3.162.", // aws CloudFront (apt Debian mirrors)
+            "143.204.",
+            "99.84.",
+            "99.83.", // aws CloudFront (apt Debian)
+            "76.223.",
+            "15.197.",
+            "3.33.", // aws Global Accelerator/CloudFront (apt Debian)
+            "172.67.",
+            "104.21.", // Cloudflare (apt Debian deb.debian.org)
+            "10.6.",   // NTP/paquets/miroirs locaux
         ]
         .into_iter()
         .map(String::from)
@@ -115,10 +256,24 @@ pub fn default_defs() -> Cfg {
         // Processes (task_name) dont l'activite reseau sortante est legitime.
         // NB : ne filtre que par task_name exact.
         allowlist_egress_procs: vec![
-            "rustup", "rustup-init", "cargo", "git", "git-remote-http",
-            "git-remote-https", "docker", "docker-buildx", "dockerd",
-            "containerd", "apt", "apt-get", "dpkg", "wget", "curl",
-            "ssl_client", "wazuh-agentd", "https",
+            "rustup",
+            "rustup-init",
+            "cargo",
+            "git",
+            "git-remote-http",
+            "git-remote-https",
+            "docker",
+            "docker-buildx",
+            "dockerd",
+            "containerd",
+            "apt",
+            "apt-get",
+            "dpkg",
+            "wget",
+            "curl",
+            "ssl_client",
+            "wazuh-agentd",
+            "https",
         ]
         .into_iter()
         .map(String::from)
@@ -129,20 +284,47 @@ pub fn default_defs() -> Cfg {
         allowlist_dns_queries: vec!["pool.ntp.org".into()],
         // Chaine de build Rust.
         allowlist_build_procs: vec![
-            "rustup", "rustup-init", "cargo", "rustc", "rustdoc", "cc", "cc1",
-            "cc1plus", "cc1obj", "cc1objplus", "as", "as1", "ar", "ranlib",
-            "llvm-ar", "llvm-ranlib", "nm", "collect2", "ld.lld", "rust-lld",
-            "cargo-git-checkout", "clippy-driver", "cargo-clippy",
-            "cargo-build", "CloseHandle",
+            "rustup",
+            "rustup-init",
+            "cargo",
+            "rustc",
+            "rustdoc",
+            "cc",
+            "cc1",
+            "cc1plus",
+            "cc1obj",
+            "cc1objplus",
+            "as",
+            "as1",
+            "ar",
+            "ranlib",
+            "llvm-ar",
+            "llvm-ranlib",
+            "nm",
+            "collect2",
+            "ld.lld",
+            "rust-lld",
+            "cargo-git-checkout",
+            "clippy-driver",
+            "cargo-clippy",
+            "cargo-build",
+            "CloseHandle",
         ]
         .into_iter()
         .map(String::from)
         .collect(),
         // Chemins de compilation/cache legitimes de la chaine de build.
         allowlist_build_paths: vec![
-            "/tmp/cargo-", "/tmp/rustc", "/tmp/tmp.", "/tmp/cargo-install",
-            "/tmp/cc", "/tmp/as", "/home/nushell/.cargo/",
-            "/home/nushell/.rustup/", "/root/.cargo/", "/root/.rustup/",
+            "/tmp/cargo-",
+            "/tmp/rustc",
+            "/tmp/tmp.",
+            "/tmp/cargo-install",
+            "/tmp/cc",
+            "/tmp/as",
+            "/home/nushell/.cargo/",
+            "/home/nushell/.rustup/",
+            "/root/.cargo/",
+            "/root/.rustup/",
         ]
         .into_iter()
         .map(String::from)
@@ -208,12 +390,24 @@ pub fn function_profiles(fn_name: &str) -> Vec<ProfileEntry> {
                 key: "allowlist_public_networks",
                 values: [
                     APPEND,
-                    "::ffff:172.16.", "::ffff:172.17.", "::ffff:172.18.",
-                    "::ffff:172.19.", "::ffff:172.20.", "::ffff:172.21.",
-                    "::ffff:172.22.", "::ffff:172.23.", "::ffff:172.24.",
-                    "::ffff:172.25.", "::ffff:172.26.", "::ffff:172.27.",
-                    "::ffff:172.28.", "::ffff:172.29.", "::ffff:172.30.",
-                    "::ffff:172.31.", "::ffff:10.6.", "::ffff:127.0.0.",
+                    "::ffff:172.16.",
+                    "::ffff:172.17.",
+                    "::ffff:172.18.",
+                    "::ffff:172.19.",
+                    "::ffff:172.20.",
+                    "::ffff:172.21.",
+                    "::ffff:172.22.",
+                    "::ffff:172.23.",
+                    "::ffff:172.24.",
+                    "::ffff:172.25.",
+                    "::ffff:172.26.",
+                    "::ffff:172.27.",
+                    "::ffff:172.28.",
+                    "::ffff:172.29.",
+                    "::ffff:172.30.",
+                    "::ffff:172.31.",
+                    "::ffff:10.6.",
+                    "::ffff:127.0.0.",
                     "::ffff:51.89.", // OVH tpot host
                 ]
                 .into_iter()
@@ -334,11 +528,8 @@ pub fn load_cfg(profile: Option<&str>) -> Cfg {
                 }
                 "allowlist_egress_ports" => {
                     // les valeurs du profil network sont des ports (remplacent la base)
-                    let ports: Vec<u16> = entry
-                        .values
-                        .iter()
-                        .filter_map(|v| v.parse().ok())
-                        .collect();
+                    let ports: Vec<u16> =
+                        entry.values.iter().filter_map(|v| v.parse().ok()).collect();
                     if !ports.is_empty() {
                         cfg.allowlist_egress_ports = ports;
                     }
