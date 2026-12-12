@@ -12,12 +12,16 @@
 //!   -p, --profile <csv>      fonctions local_cfg actives (défaut all)
 //!   -N, --no-noise           supprime le bruit système bénin
 //!   -I, --ioc <fichier>      IOC MISP (JSONL) pour la famille ioc
-//!   -o, --output <fichier>   nom exact de sortie (scan : rapport; to-parquet)
 //!   --infer-schema <N>       lignes d'inférence du schéma (défaut 200000)
 //!   --no-json                n'écrit que le markdown (pas de .json)
 //!   --no-convert             désactive la conversion auto gz/jsonl->parquet
 //!   --force-convert          reconvertit même si le cache parquet est à jour
 //!   --cache-dir <dir>        répertoire des parquets de conversion
+//!
+//! Le nom du rapport de scan n'est pas configurable : comme dans le Python, il
+//! est dérivé des compteurs (nukunai_connect1_send_data1427.md par exemple) et
+//! écrit dans un répertoire scanresult<horodatage>/. `-o, --output` n'existe
+//! que pour `to-parquet`, miroir de kunai_to_parquet.py.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -59,13 +63,15 @@ fn help_text() -> String {
          -p, --profile <csv>      fonctions local_cfg actives: 'dns,network' [défaut: all]\n\
          -N, --no-noise           supprime le bruit système bénin\n\
          -I, --ioc <fichier>      IOC MISP (JSONL) pour la famille ioc [défaut: misp.iocs]\n\
-         -o, --output <fichier>   nom exact de sortie (to-parquet: nom du .parquet)\n\
          --infer-schema <N>       lignes d'inférence du schéma [défaut: 200000]\n\
          --no-json                n'écrit que le markdown (pas de .json)\n\
          --no-convert             désactive la conversion auto gz/jsonl->parquet\n\
          --force-convert          reconvertit même si le cache parquet est à jour\n\
          --cache-dir <dir>        répertoire des parquets de conversion\n\
          -h, --help               afficher cette aide\n\n\
+     Nom de sortie du scan : non configurable, dérivé des compteurs\n\
+     (nukunai_connect1_send_data1427.md) dans scanresult<horodatage>/,\n\
+     comme dans le Python. `-o, --output` ne s'applique qu'à to-parquet.\n\n\
      to-parquet OPTIONS (miroir kunai_to_parquet.py):\n\
          --infer-schema <N>       [défaut: 200000]\n\
          --eager                  conversion eager (6x plus rapide, très RAM)\n\
