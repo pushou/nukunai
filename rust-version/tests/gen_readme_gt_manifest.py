@@ -684,12 +684,30 @@ def provenance(out, repo, neu):
     return p
 
 
-def edition(prev_path, manifest, errs):
-    """Chaine d'editions : compare les MULTISETS cas par cas."""
+def edition(prev_path, manifest, errs, nouvelle_chaine=False):
+    """Chaine d'editions : compare les MULTISETS cas par cas.
+
+    Une edition SANS devanciere est une edition qu'on ne peut pas auditer: rien
+    ne dit que les cas n'ont pas disparu ou change de comportement. Ce n'est
+    licite qu'en tete de chaine, donc seulement si l'appelant le DECLINE
+    explicitement (`--nouvelle-chaine`). Constat a l'usage: un `--prev` pointant
+    sur un fichier deplace par le harnais faisait ouvrir la chaine EN SILENCE, et
+    le manifeste se lisait ensuite comme une edition comparee.
+    """
     if not prev_path or not os.path.exists(prev_path):
+        if prev_path:
+            errs.append(("edition", "--prev indique %r, fichier INTROUVABLE: la "
+                         "chaine d'editions ne peut pas se faire" % prev_path))
+        elif not nouvelle_chaine:
+            errs.append(("edition", "aucune GT precedente (--prev) et chaine non "
+                         "declinee explicitement: passer --nouvelle-chaine pour "
+                         "ouvrir une chaine, sinon fournir une devanciere"))
         return {"editions_precedentes": [],
-                "note": "aucune GT precedente fournie (--prev): cette edition "
-                        "ouvre la chaine"}
+                "chaine_declinee_explicitement": bool(nouvelle_chaine),
+                "note": ("aucune GT precedente fournie (--prev): cette edition "
+                         "ouvre la chaine"
+                         + (" (demande explicite --nouvelle-chaine)"
+                            if nouvelle_chaine else ""))}
     prev = json.load(open(prev_path, encoding="utf-8"))
     prev_cases = {k: v for k, v in prev.items() if not k.startswith("_")}
     cur_cases = {k: v for k, v in manifest.items() if not k.startswith("_")}
@@ -761,6 +779,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
     ap.add_argument("--prev", default="", help="gt.json de l'edition precedente")
+    ap.add_argument("--nouvelle-chaine", action="store_true",
+                    help="assumer d'ouvrir une chaine d'editions (aucune "
+                         "devanciere): sans ce drapeau, l'absence de --prev est "
+                         "une erreur")
     a = ap.parse_args()
     out = a.out
     repo = os.path.abspath(os.path.join(out, "..", "..", ".."))
@@ -941,7 +963,8 @@ def main():
     if src is not None:
         manifest["_sources"] = src
     manifest["_provenance"] = provenance(out, repo, neu)
-    manifest["_edition"] = edition(a.prev, manifest, errs)
+    manifest["_edition"] = edition(a.prev, manifest, errs,
+                                   a.nouvelle_chaine)
     manifest["_regles"] = {
         "canonique": ("json.dumps(payload, sort_keys=True, separators=(',',':'), "
                       "ensure_ascii=False) : le test Rust doit canoniquer "

@@ -235,6 +235,40 @@ if [ -e "$OUT" ]; then
     rm -rf "$OUT.prev"
     mv "$OUT" "$OUT.prev"
 fi
+
+# CHAINE D'EDITIONS : une edition qui ne connait pas sa devanciere ne peut pas
+# etre auditee. Deux fautes etaient possibles, toutes deux constatées :
+#   a. passer `--prev "$OUT/gt.json"` : le `mv` ci-dessus vient de deplacer ce
+#      fichier en `$OUT.prev/gt.json`, donc le manifesteur ne le trouve plus et
+#      la chaine s'ouvre en silence ;
+#   b. ne rien passer du tout : la comparaison d'editions devient optionnelle.
+# Le harnais donc RESOUT le chainage lui-meme : par defaut, l'edition en place
+# avant deplacement devient la devanciere. Un `--prev` explicite dont le chemin
+# passe sous `$OUT` est reecrit vers `$OUT.prev`. Un `--prev` explicite
+# introuvable est une ERREUR FATALE : mieux vaut s'arreter que produire une GT
+# dont on croit, a tort, qu'elle est chainee.
+if [ -n "$PREV" ]; then
+    case "$PREV" in
+        "$OUT"/*) PREV="${PREV/#$OUT\//$OUT.prev\/}" ;;
+    esac
+    if [ ! -f "$PREV" ]; then
+        echo "ERREUR: --prev pointe sur un fichier inexistant: $PREV" >&2
+        echo "   Sans devanciere lisible, l'edition ne peut pas etre comparee:" >&2
+        echo "   la chaine d'editions est une preuve, pas une option." >&2
+        exit 3
+    fi
+elif [ -f "$OUT.prev/gt.json" ]; then
+    PREV="$OUT.prev/gt.json"
+    echo "chainage: edition devanciere = $(basename "$(dirname "$PREV")")/gt.json"
+fi
+# Pas de devanciere trouvable: la chaine s'ouvre reellement. Le manifesteur
+# l'exige en DECLARATION explicite (`--nouvelle-chaine`) : une edition qui
+# croit etre comparee alors qu'elle ne l'est pas est une fausse preuve.
+NOUVELLEARR=()
+if [ -z "$PREV" ]; then
+    NOUVELLEARR=(--nouvelle-chaine)
+    echo "chainage: aucune devanciere trouvable => chaine OUVERTE explicitement"
+fi
 mkdir -p "$OUT/sources" "$OUT/raw" "$OUT/work" "$OUT/tpl" "$OUT/manifest"
 NGS="$REPO/logs/ngsoti"
 SRC="$OUT/sources"
@@ -945,7 +979,7 @@ done
 PREVARR=()
 [ -n "$PREV" ] && PREVARR=(--prev "$PREV")
 GT_REPO="$REPO" python3 "$REPO/rust-version/tests/gen_readme_gt_manifest.py" "$OUT" \
-    "${PREVARR[@]}"
+    "${PREVARR[@]}" "${NOUVELLEARR[@]}"
 rc=$?
 echo "manifeste: $OUT/gt.json"
 [ $rc -eq 0 ] || exit 1
