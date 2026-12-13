@@ -215,6 +215,12 @@ def main():
     ap.add_argument("ancienne")
     ap.add_argument("nouvelle")
     ap.add_argument("--json", default="", help="rapport JSON ecrit a ce chemin")
+    # Un cas AJOUTE elargit la portee 1:1 de la reference : ce n'est pas un non-
+    # evenement. Le declarer (comme `--nouvelle-chaine` decline l'absence de
+    # devanciere) empeche qu'un cas ajoute PAR ERREUR, ou un cas dont la cle a
+    # change, se lise comme une edition propre.
+    ap.add_argument("--attendu-ajoutes", type=int, default=None,
+                    help="nombre de cas ajoutes attendu (promotion: explicite)")
     a = ap.parse_args()
 
     old = json.load(open(a.ancienne, encoding="utf-8"))
@@ -292,9 +298,40 @@ def main():
     if retires:
         print("ATTENTION: %d cas ont DISPARU. Une reference qui perd des cas "
               "casse la portee 1:1 du portage." % len(retires))
-    ok = not modif and not retires and not non_couverts
-    print("VERDICT: %s" % ("AUCUN CHANGEMENT DE COMPORTEMENT"
-                           if ok else "CHANGEMENTS DE COMPORTEMENT"))
+    # `AUCUN CHANGEMENT` ne doit pas vouloir dire « rien n'a bouge » alors qu'un
+    # cas est apparu : les ajouts sont un elargissement de la portee 1:1, ils
+    # sont declares et comptent dans le verdict.
+    ajouts_ok = (a.attendu_ajoutes is None or len(ajoutes) == a.attendu_ajoutes)
+    if ajoutes and a.attendu_ajoutes is None:
+        print("ATTENTION: %d cas AJOUTES (portee 1:1 elargie). Preciser "
+              "--attendu-ajoutes %d pour le declarer." % (len(ajoutes), len(ajoutes)))
+    ok = (not modif and not retires and not non_couverts
+          and ajouts_ok and not (ajoutes and a.attendu_ajoutes is None))
+    # Un cas ajoute declare n'est pas un changement de COMPORTEMENT (rien de ce
+    # qui etait mesure n'a bouge) mais il elargit la PORTEE : les deux mots sont
+    # distincts et le verdict doit dire lequel. La chaine de ternaires qui
+    # rendait ce verdict avait ete ecrite a l'envers et pouvait imprimer
+    # « AUCUN CHANGEMENT » pendant que la couverture des champs laissait des
+    # champs de conversion compares par personne. Distinguer les quatre etats :
+    if modif or retires:
+        verdict = "CHANGEMENTS DE COMPORTEMENT"
+    elif non_couverts:
+        verdict = ("COMPARAISON INCOMPLETE : des champs de conversion ne sont "
+                   "comparises par personne, le verdict ne vaut rien")
+    elif not ajouts_ok:
+        verdict = ("AJOUTS NON DECLARES : %d ajoutes, %d attendus "
+                   "(portee 1:1 elargie sans declaration)"
+                   % (len(ajoutes), a.attendu_ajoutes))
+    elif ajoutes and a.attendu_ajoutes is None:
+        verdict = ("AJOUTS NON DECLARES : %d cas ajoutes, %s. Un ajout elargit "
+                   "la portee 1:1 : il se declare avec --attendu-ajoutes."
+                   % (len(ajoutes), "rien n'etait attendu"))
+    elif ajoutes:
+        verdict = ("AUCUN CHANGEMENT DE COMPORTEMENT sur %d cas communs, "
+                   "portee elargie de %d cas declares" % (identiques, len(ajoutes)))
+    else:
+        verdict = "AUCUN CHANGEMENT DE COMPORTEMENT"
+    print("VERDICT: %s" % verdict)
     return 0 if ok else 1
 
 

@@ -144,6 +144,11 @@ while [ $# -gt 0 ]; do
         # complet reste requis pour produire une GT complete : --smoke ne produit
         # JAMAIS un manifeste destine a etre versionne (refuse par --ecrire).
         --smoke) SMOKE=1; shift ;;
+        # Un cas AJOUTE elargit la portee 1:1 de la reference. Le harnais le
+        # transmet au manifesteur, qui refuse tout ajout non declare : une cle
+        # qui change d'aspect (source renommee, option reformulee) ne doit pas
+        # passer pour un ajout neutre.
+        --attendu-ajoutes) ATTENDU_AJOUTES="$2"; shift 2 ;;
         *) echo "option inconnue: $1" >&2; exit 2 ;;
     esac
 done
@@ -264,6 +269,10 @@ fi
 # Pas de devanciere trouvable: la chaine s'ouvre reellement. Le manifesteur
 # l'exige en DECLARATION explicite (`--nouvelle-chaine`) : une edition qui
 # croit etre comparee alors qu'elle ne l'est pas est une fausse preuve.
+AJOUTESARR=()
+if [ -n "${ATTENDU_AJOUTES:-}" ]; then
+    AJOUTESARR=(--attendu-ajoutes "$ATTENDU_AJOUTES")
+fi
 NOUVELLEARR=()
 if [ -z "$PREV" ]; then
     NOUVELLEARR=(--nouvelle-chaine)
@@ -1117,7 +1126,7 @@ PREVARR=()
 # le consigne dans `_regles.regles_conversion.non_exercees`. Un run complet ne
 # l'utilise jamais : chez lui, une regle non exercee est une faute bloquante.
 GT_REPO="$REPO" python3 "$REPO/rust-version/tests/gen_readme_gt_manifest.py" "$OUT" \
-    "${PREVARR[@]}" "${NOUVELLEARR[@]}" \
+    "${PREVARR[@]}" "${NOUVELLEARR[@]}" "${AJOUTESARR[@]}" \
     ${SMOKE:+--perimetre-reduit}
 rc=$?
 echo "manifeste: $OUT/gt.json"
@@ -1128,6 +1137,22 @@ if [ -n "$WRITE" ]; then
         echo "REFUS: --smoke ne produit pas une verite terrain versionnable" >&2
         echo "(une source sur trois seulement: la moitie des cas manquerait)." >&2
         exit 5
+    fi
+    # PROMOTION = AUDIT. Sans cette porte, `--ecrire` deposait un manifeste
+    # versionne sans que personne n'ait verifie les invariants d'auditerie :
+    # la classification declaree, les signatures de produit, la couverture des
+    # regles de conversion, l'absence de fuite, le chainage. Le harnais passe
+    # ses PROPRE racines au controle de fuite (il les connait, il ne les ecrit
+    # pas dans le depot) et exige les comptes DECLARES : un total de cas qui
+    # bouge est une decision, pas une surprise.
+    python3 "$REPO/rust-version/tests/audit_readme_gt.py" "$OUT/gt.json" \
+        --depot "$REPO" \
+        --attendu "${GT_CAS_ATTENDUS:?promotion: exiger GT_CAS_ATTENDUS=<total de cas>}" \
+        --min-conversions "${GT_CONV_ATTENDUES:?promotion: exiger GT_CONV_ATTENDUES=<cas de conversion>}" \
+        --racine "$REPO" --racine "$OUT" --racine "${JCODE_SCRATCH_DIR:-$HOME/.jcode/scratch}"
+    if [ $? -ne 0 ]; then
+        echo "REFUS: l'audit de promotion a echoue; rien n'est versionne." >&2
+        exit 6
     fi
     dest="$REPO/rust-version/$WRITE"
     if [ -e "$dest" ]; then

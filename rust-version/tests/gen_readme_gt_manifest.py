@@ -760,7 +760,8 @@ def provenance(out, repo, neu):
     return p
 
 
-def edition(prev_path, manifest, errs, nouvelle_chaine=False):
+def edition(prev_path, manifest, errs, nouvelle_chaine=False,
+            expected_added=None):
     """Chaine d'editions : compare les MULTISETS cas par cas.
 
     Une edition SANS devanciere est une edition qu'on ne peut pas auditer: rien
@@ -825,6 +826,32 @@ def edition(prev_path, manifest, errs, nouvelle_chaine=False):
         else:
             changed.append({"cle": k, "avant": contrat(prev_cases[k]),
                             "apres": contrat(cur_cases[k])})
+    # Un cas QUI DISPARAIT retrecit la portee 1:1 de la reference : c'est le
+    # pire des silences, le harnais ne le signale plus et une GT amputee passe.
+    # Les retraits sont donc bloquants, comme les changements de contenu, et ne
+    # se levent qu'avec une declaration explicite (qui reste CONSIGNEE).
+    if removed:
+        if os.environ.get("GT_ACCEPTER_RETRAIT") != "1":
+            errs.append(("edition", "%d cas ONT DISPARU par rapport a la GT "
+                         "precedente: l'ecriture est BLOQUEE. Une reference qui "
+                         "perd des cas casse la portee 1:1 du portage. Poser "
+                         "GT_ACCEPTER_RETRAIT=1 seulement si le retrait est vou- "
+                         "lu et explique (le nom des cas disparus est consigne)."
+                         % len(removed)))
+    # Un cas AJOUTE elargit la portee, lui aussi : il se DECLINE. Sans
+    # declaration, un cas dont la cle a change (source renommee, option
+    # reformulee) se lirait comme un ajout neutre.
+    if expected_added is None:
+        if added:
+            errs.append(("edition", "%d cas AJOUTES sans que le nombre soit "
+                         "declare: passer --attendu-ajoutes %d pour assumer "
+                         "l'elargissement de portee (sinon une cle qui a change "
+                         "d'aspect passerait pour un ajout)."
+                         % (len(added), len(added))))
+    elif len(added) != expected_added:
+        errs.append(("edition", "%d cas ajoutes, %d declares: le compte reel ne "
+                     "correspond pas a ce qui a ete demande"
+                     % (len(added), expected_added)))
     if changed:
         if os.environ.get("GT_ACCEPTER_CHANGEMENT") != "1":
             errs.append(("edition", "%d cas CHANGENT de contenu par rapport a la "
@@ -843,6 +870,11 @@ def edition(prev_path, manifest, errs, nouvelle_chaine=False):
         "provenance_precedente": prev.get("_provenance", {}),
         "cas_communs_identiques": idem,
         "cas_ajoutes": added,
+        # Un retrait accepte l'est toujours avec trace : `retrait_accepte` rend
+        # le compte rendu lisible par l'auditeur sans rouvrir la GT precedente.
+        "retrait_accepte": (os.environ.get("GT_ACCEPTER_RETRAIT") == "1"
+                            and bool(removed)),
+        "ajouts_declares": expected_added,
         "cas_retires": removed,
         "cas_modifies": changed,
         "regle": ("comparaison sur le MULTISET canonique (sha256_multiset) pour "
@@ -859,6 +891,13 @@ def main():
                     help="assumer d'ouvrir une chaine d'editions (aucune "
                          "devanciere): sans ce drapeau, l'absence de --prev est "
                          "une erreur")
+    # Un ajout elargit la portee 1:1 de la reference : il se DECLARE, comme
+    # `--nouvelle-chaine` decline l'absence de devanciere. Sans ce drapeau, tout
+    # ajout est une erreur : une cle qui change d'aspect (source renommee,
+    # option reformulee) se lirait sinon comme un ajout neutre.
+    ap.add_argument("--attendu-ajoutes", type=int, default=None,
+                    help="nombre de cas ajoutes par rapport a la devanciere, "
+                    "assume; sans ce drapeau, tout ajout est une erreur")
     ap.add_argument("--perimetre-reduit", action="store_true",
                     help="le harnais ne lit qu'un SOUS-ENSEMBLE des sources "
                     "(--smoke): des regles de conversion ne peuvent pas etre "
@@ -1072,7 +1111,7 @@ def main():
         manifest["_sources"] = src
     manifest["_provenance"] = provenance(out, repo, neu)
     manifest["_edition"] = edition(a.prev, manifest, errs,
-                                   a.nouvelle_chaine)
+                                   a.nouvelle_chaine, a.attendu_ajoutes)
     manifest["_regles"] = {
         "canonique": ("json.dumps(payload, sort_keys=True, separators=(',',':'), "
                       "ensure_ascii=False) : le test Rust doit canoniquer "
