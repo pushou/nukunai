@@ -35,8 +35,9 @@
 #     message (clé note), jamais un compteur inventé.
 #  4. `kunai_to_flatten_parquet.nu` (script original, non corrigé) casse sur les
 #     noms `.gz` à 3 champs : `setFilename` indice `column3` d'un
-#     `split column '.'` qui n'en produit que 3 (« kunai.jsonl.gz »). Le cas est
-#     CAPTURE AVEC SON MESSAGE d'erreur : c'est le comportement 1:1 à reproduire.
+#     `split column '.'` qui n'en produit que 3 (« kunai.jsonl.gz »). Ce n'est
+#     PAS une defaillance du harnais mais un CONTRAT `PANIQUE` : le code reel du
+#     script est conserve et son bloc de diagnostic est annexe (voir 10).
 #  5. Les convertisseurs écrivent PRES DE LA SOURCE (`<stem>_<ids>.parquet`,
 #     `<fichier>.parquet`) : ils sont lancés dans un répertoire de travail
 #     JETABLE hors dépôt, sinon ils polluent `sources/` et peuvent réécrire un
@@ -48,7 +49,11 @@
 #  7. Le nom du parquet filtré vient de `path parse | get stem`, qui ne retire
 #     qu'UNE extension : kunai.jsonl.gz -> stem `kunai.jsonl` ->
 #     `kunai.jsonl_1_61.parquet`, alors que kunai.jsonl -> `kunai_1_61.parquet`.
-#     Le harness découvre donc le nom produit par glob et l'enregistre.
+#     Le nom est donc CALCULE d'apres cette regle LUE dans le script porte, puis
+#     VERIFIE contre le nom que le script annonce lui-meme. Un glob ne vaut rien
+#     comme attente : `ls *_1_61.parquet` ne trouve pas
+#     `kunai.jsonl_1_2_61.parquet` (l'exemple litteral du README) et ferait
+#     passer une reussite pour une erreur.
 #  8. CERTAINES SORTIES NE SONT PAS REPRODUCTIBLES EN ORDRE. Les agrégations
 #     polars `group-by` + `sort-by [count X] -r [true false]` laissent les
 #     ÉGALITÉS de comptage dans l'ordre d'un hash interne : constaté sur
@@ -63,6 +68,23 @@
 #     sur `.gz` ; `iocs` sur un schéma sans colonne `query`) et consignées avec
 #     empreinte + colonnes valides. TOUTE AUTRE erreur fait échouer la
 #     génération : c'est le harness qu'on corrige, pas la vérité terrain.
+# 10. UN CONVERTISSEUR NE REND PAS DES DONNEES, IL REND DES MESSAGES. Sa valeur
+#     est le FICHIER qu'il ecrit. Mettre la mesure structurelle dans la stdout du
+#     cas produisait l'une des deux fautes classée comme l'autre : un
+#     `filter_events -e 1,2,61` REUSSI tombait en « erreur » (son
+#     `{schema, height}` lu comme une sortie d'erreur), un `to_flatten_parquet`
+#     sur `.jsonl` tombait en « sortie vide legitime » sans signature. D'ou :
+#       a. le cas est declare de TYPE `conversion` dans `cases.tsv` (le
+#          manifesteur ne DEVINE pas le type a la stdout) ;
+#       b. un CONTRAT est DECLARE avant d'executer (`contrat_attendu`) : noms
+#          calcules d'apres la regle de nommage du script porte, `RIEN` (entree
+#          deja parquet refusee) ou `PANIQUE` (bug `column3`), chacun avec son
+#          MOTIF ;
+#       c. les messages du script porte sont ANNEXES (`.msg1.out` / `.msg1.err`)
+#          et la mesure est un JSON annexe (`.msg1`) : la stdout/stderr du cas
+#          sont VIDES PAR CONSTRUCTION, et le manifesteur le VERIFIE ;
+#       d. le code reel du script porte est le code du cas : un garde-fou du
+#          harnais ne le masque jamais (`porte()` + `exit "$rc"`).
 #
 # NON FALSIFIABILITE (une GT doit pouvoir etre rejouee ET auditee) :
 #  A. REGISTRE DES SOURCES (`tests/readme_gt_sources.tsv`, versionne) : chaque

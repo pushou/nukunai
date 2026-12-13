@@ -90,6 +90,27 @@ REGLES DE HONNETETE (le test Rust est ecrit contre ces regles) :
     harnais appelle les scripts en chemin relatif : un diagnostic shell cite le
     chemin du script, et un `,-[/home/.../kunai_filter_events.nu:34:24]` brut
     rendrait la GT non portable.
+
+11. CAS DE CONVERSION (`type=conversion` dans cases.tsv) : un convertisseur ne
+    rend PAS des donnees, il rend des MESSAGES; sa valeur est le FICHIER qu'il
+    ecrit. Le type vient du harnais, JAMAIS d'une supposition sur la stdout (c'est
+    ce qui faisait classer un `filter_events -e 1,2,61` REUSSI en « erreur »).
+    Le harnais a DECLARE un contrat AVANT d'executer et MESURE les produits apres
+    coup; le manifesteur verifie les deux et qu'ils s'accordent :
+      - stdout/stderr du cas VIDES aux deux passages (les messages du script
+        porte sont annexes: `.msg*.out` / `.msg*.err`);
+      - contrat connu (`RIEN`/`PANIQUE` avec MOTIF obligatoire, ou noms attendus
+        calcules d'apres la regle de nommage du script porte);
+      - produits == attendus, nom ANNONCE par le script == nom MESURE, et accord
+        entre le verdict calcule dans la mesure et celui calcule ici;
+      - code du script porte == code du cas (un garde-fou du harnais ne masque
+        pas une panique) et source toujours en place apres conversion;
+      - produits, messages et reste du repertoire de travail identiques entre les
+        deux passages.
+    CONTRAT portable: nom + schema + hauteur + code de sortie + texte des
+    messages. Les OCTETS du parquet sont un TEMOIN (prouves identiques aux deux
+    passages) : une autre version du plugin polars peut les deplacer sans que le
+    comportement change.
 """
 
 import argparse
