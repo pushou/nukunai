@@ -504,6 +504,15 @@ def conversion_entry(raw, key, out, neu):
         # `autres_fichiers`) : un convertisseur qui detruit son entree nest pas
         # un comportement 1:1 acceptable en silence.
         e["source_sur_place"] = m1["source_sur_place"]
+        # PREUVE mesuree, pas supposee : `autres_fichiers` exclut les parquet, il
+        # ne prouvait donc rien pour une entree deja `.parquet`. Si un
+        # convertisseur mange son entree, le harnais le DIT et le manifesteur
+        # refuse de passer le cas pour un succes ordinaire.
+        if m1.get("source_verifiee_presente") is not True:
+            return None, ("la source n'est plus en place apres la conversion: "
+                          "le convertisseur detruit son entree (comportement "
+                          "1:1 a consigner explicitement, pas a taire)")
+        e["source_verifiee_presente"] = True
 
     # MESSAGES du script porte : deux hashes comme pour les cas texte (le bloc
     # d'une panique nushell cite le CHEMIN du script, donc brut != neutralise).

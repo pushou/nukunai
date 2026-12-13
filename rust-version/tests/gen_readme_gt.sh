@@ -511,10 +511,17 @@ emit_produit() { # <workdir> <contrat> ; attendus globaux $ATTENDUS
         [ -n "$autres" ] && autres="$autres, "
         autres="$autres$(json_str "$(basename "$f")")"
     done
-    printf '{"contrat": %s, "raison": %s, "attendus": [%s], "commande_portee": %s, "code_porte": %s, "source_sur_place": %s, "produits": [%s], "autres_fichiers": [%s]}\n' \
+    # La source doit être ENCORE LA, lisible, apres la conversion : « les
+    # autres_fichiers » ne le prouvait pas pour une entree deja `.parquet` (les
+    # parquet sont exclus de ce reste par definition). Une entree detruite par un
+    # convertisseur est un comportement 1:1 qui doit être DIT, pas constate en
+    # catimini trois champs plus loin.
+    local surplace=false
+    [ -f "$w/$(basename "$SRC")" ] && surplace=true
+    printf '{"contrat": %s, "raison": %s, "attendus": [%s], "commande_portee": %s, "code_porte": %s, "source_sur_place": %s, "source_verifiee_presente": %s, "produits": [%s], "autres_fichiers": [%s]}\n' \
         "$(json_str "$contrat")" "$(json_str "${RAISON:-}")" \
         "$(liste_json ${ATTENDUS:-})" "$(json_str "$PORTEE")" "$rc" \
-        "$(json_str "$(basename "$SRC")")" "$json" "$autres" >"$ANN"
+        "$(json_str "$(basename "$SRC")")" "$surplace" "$json" "$autres" >"$ANN"
     # La mesure doit touJOURS exister et etre lisible : un contrat RIEN ou
     # PANIQUE sans annexe serait une perte de preuve, donc un cas faux.
     [ -s "$ANN" ] || { printf 'GARDE-FOU: mesure vide pour %s\n' "$ANN" >>"$DIAG"; return 3; }
