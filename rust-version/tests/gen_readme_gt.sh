@@ -153,6 +153,28 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+# PROMOTION : les comptes que l'audit doit retrouver se DECLARENT avant de
+# capturer, pas au moment d'ecrire. Une capture complete coute des minutes :
+# decouvrir a la fin qu'aucun total n'etait assume gaspille le travail et
+# encourage a relancer sans reflechir. Exiger ces nombres avant de commencer
+# fait de la promotion une decision prise d'avance.
+if [ -n "$WRITE" ]; then
+    for v in GT_CAS_ATTENDUS GT_CONV_ATTENDUES; do
+        if [ -z "${!v:-}" ]; then
+            echo "ERREUR: --ecrire exige $v (le total que l'audit doit retrouver)." >&2
+            echo "   Une verite terrain versionnee se promote avec des comptes" >&2
+            echo "   declares, pas avec un total decouvert a la fin." >&2
+            exit 2
+        fi
+        case "${!v}" in (*[!0-9]*|"") echo "ERREUR: $v doit etre un entier, lu « ${!v} »." >&2; exit 2 ;; esac
+    done
+    if [ -e "$REPO/rust-version/$WRITE" ]; then
+        echo "ERREUR: $REPO/rust-version/$WRITE existe deja." >&2
+        echo "   Retirez-le explicitement si le remplacement est voulu." >&2
+        exit 4
+    fi
+fi
+
 HASHES=(15e67237cfda7a9b6cd6d27af76b315c79ad65daeec127f84128904b8c7757dd
         22e4a57ac560ebe1eff8957906589f4dd5934ee555ebcc0f7ba613b07fad2c13
         fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73)
