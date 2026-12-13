@@ -561,3 +561,118 @@ l'egress réputé** (sans identité process). Port 80/443/53 restent gated sur l
 
 **Piège redis couvert** : ne JAMAIS se fier à `dst_public` seul (RFC1918 `::ffff:` mappées, §23) ;
 appliquer `c_public = (dst_public==true) and (not is_private_dst) and (not is_wildcard_dst)`.
+
+## 25. `kunai_queries.nu` — plugin polars désynchronisé de `nu` (2026-12-12)
+
+**Symptôme** : `nu kunai_queries.nu network <fichier> --filter 'curl'` échoue avec
+
+```
+x Input type not supported.
+  `-- only polars_dataframe and polars_lazyframe input data is supported
+  `-- input type: polars_group_by
+```
+
+Le fichier n'est pas en cause, le script non plus : le registre de plugins
+(`~/.config/nushell/plugin.msgpackz`) déclarait `polars 0.112.1` alors que
+`/usr/bin/nu` est en `0.117.0`. Le binaire `/usr/libexec/nushell/nu_plugin_polars`
+installé par le paquet `nushell 0.117.0-2` était donc **jamais chargé**.
+
+**Diagnostic** :
+
+```sh
+nu -c "plugin list | select name version"
+```
+
+Les deux versions doivent coïncider sur le mineur (`nu 0.117.x` ↔ `polars 0.117.x`).
+
+**Réparation (aucune recompilation)** :
+
+```sh
+nu -c "plugin add /usr/libexec/nushell/nu_plugin_polars"   # écrase l'entrée périmée
+```
+
+**Périmètre exact de la régression** : uniquement les requêtes qui composent
+`polars group-by ... | polars agg [...]`, soit `network`, `dst-ports`,
+`file-renames`, `mmap-execs`, `prctl-options`, `bpf-progs`. Celles qui passent par
+`polars value-counts` (`events`, `dns`, `connect-ips`, `send-ips`, `command-lines`,
+`exes`, `connect-ports`, `file-creates`, `file-extensions`, `kill-targets`,
+`file-unlinks`, `send-ports`) n'étaient pas touchées — piège classique : 13/19
+requêtes marchaient, ce qui fait suspecter le fichier plutôt que le plugin.
+
+**Bilan après réparation (échantillon ngsoti `15e67237…`)** : 19/19 sous-commandes
+sortent sans erreur. `network --filter 'curl'` renvoie une liste vide (légitime :
+aucun `connect` de `curl` dans cet échantillon, 46 `connect` au total) et
+`network --filter 'ssh'` renvoie les 3 variantes de `/usr/sbin/sshd`.
+
+**Note CLI** : `events` n'accepte aucun flag (`--top` → `unknown flag`), `network`
+n'accepte que `--filter`. Le flag de famille du moteur s'appelle `dns_query`, pas
+`dns` (parité 1:1 avec le Python qui lève `ValueError: unknown family: dns`).
+
+## 26. Contrat de divergence CLI Rust / Nushell : le bac à sable doit imiter le harnais GT
+
+Fichiers : `rust-version/tests/gen_parite_rust_nu.py` (génère
+`rust-version/tests/parite_rust_nu.tsv`), `rust-version/tests/check_parite_rust_nu.py`
+(le valide). `readme_gt.json` = vérité terrain nushell, `parite_rust_nu.tsv` = contrat de
+divergence. Aucun statut n'est saisi à la main.
+
+**Le piège qui a coûté le plus cher : le placement de l'entrée du bac à sable.** Le harnais
+GT prépare chaque cas ainsi (`gen_readme_gt.sh`) :
+
+```sh
+PRE_WORK() { rm -rf "$1"; mkdir -p "$1"; cp "$2" "$1"/; }
+```
+
+et la commande portée d'un cas de conversion ne cite que le **basename** :
+
+```text
+nu <REPO>/kunai_to_parquet.nu kunai.jsonl.gz
+```
+
+Donc l'entrée de ces cas est **à plat** dans le répertoire de la commande. Le générateur la
+plaçait sous `sources/<hash12>/` : il mesurait ainsi un **écart de chemin artificiel** (le
+binaire écrit le produit à côté de l'entrée, le contrat l'attend dans le répertoire de la
+commande) au lieu d'une divergence du binaire. Règle retenue, lue dans le GT et non choisie
+: placement = **là où la commande du cas nomme l'entrée** (à plat pour les cas de
+conversion, `sources/<hash>/…` pour les cas de requête).
+
+**Conséquence mesurée** : avec `kunai.jsonl.gz` en entrée, `to-parquet` écrit
+`kunai.jsonl.parquet` à côté, code 0. Une entrée `.parquet` n'est **pas** une source du
+gisement : c'est un produit intermédiaire consigné par le GT dans
+`_entrees["<hash>/<nom>"]` (`role=cache`, `sha256`). Elle n'est utilisable que si l'octet
+retrouvé (exemplaire du dépôt, ou régénération par `kunai_to_parquet.nu <source> --output
+<base> --infer-schema 200000`, dans un sous-bac isolé) a le sha256 consigné. Sinon
+l'écart est consigné, pas masqué.
+
+**Formes de commande réellement présentes dans `readme_gt.json` (214 cas)** :
+
+```text
+nu -c      162   (requêtes : `nu -c source <REPO>/x.nu; main <jeton> … | to json --raw`)
+nu          29   (scripts : `nu <REPO>/x.nu …`, dont les aides)
+env_case    21   (cas de conversion ; le contrat est le NOM du produit)
+bash -c      2   (littéraux : `cp kunai.jsonl.gz kunai.zz; nu "$0" dns kunai.zz`
+                   et `: > empty.jsonl; nu "$0" empty.jsonl`)
+```
+
+`readme_gt.json` n'a **pas** de clé `"cas"` : les clés de cas sont à la racine (plus la
+méta `_entrees`). Pour l'argv, lire `commande_portee` quand elle existe (les 21 cas de
+conversion la portent, et ils ne nomment que le basename) sinon `commande` : c'est
+`commande` qui porte le chemin complet `<OUT>/sources/<hash>/<nom>` des cas de requête.
+
+**Schéma du contrat (10 colonnes)** :
+
+```text
+script role invocation option statut preuve attendu code_rust cle notes
+```
+
+Rôles et identités de ligne : `cas` (clé = clé GT exacte), `opt` (`<script> <option>`),
+`rustopt` (`rustopt <option>`), `endpoint` (`endpoint <ep>`), `ns` (`ns <namespace>`),
+`module` (`module <script>`), `hors` (`hors <script>`). Unicité contrôlée sur la colonne
+`cle`, plus couverture : chaque clé GT portée **une seule fois**. L'état actuel sur disque
+est encore l'ancien schéma à 9 colonnes (`cle/notes` fusionné) : à régénérer.
+
+**Travail restant** : boucle principale à basculer sur `matériau()`, parseur d'argv aligné
+sur `commande`, deux cas `bash -c` à traiter comme littéraux (le `cp kunai.jsonl.gz
+kunai.zz` est un fait du GT : extension inconnue, contrat d'octet, pas de produit), puis
+`check_parite_rust_nu.py` indépendant — il doit recompiler les endpoints depuis `--help`,
+relire les `def main`, exiger la couverture exacte, et **échouer** sur un TSV volontairement
+volumé.
