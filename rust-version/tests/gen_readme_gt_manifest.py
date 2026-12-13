@@ -103,8 +103,14 @@ import sys
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 # Colonnes valides citees par le polars plugin : preuve du declencheur.
 VALID_COLS = re.compile(r'valid columns: \[(.*?)\]', re.S)
-# Chemins qui n'ont rien a faire dans un manifeste versionne.
-LEAK = re.compile(r"(/home/|/root/|/Users/|/private/var/|/var/folders/|FILE_PWD)")
+# Une FUITE est un chemin en relation d'prefixes avec L'ENDROIT OU LA CAPTURE
+# S'EST DEROULEEE (depot, sortie, travail, sources, scripts, HOME) : le texte
+# nomme le lieu de l'execution. Definition RELATIONNELLE, pas litterale, pour
+# une raison precise : le README DOCUMENTE des chemins. L'aide de `file-creates`
+# dit litteralement "`path` = created path (e.g. /root/bin)". Interdire la
+# chaine `/root/` produirait un faux positif et ferait jeter un bon cas. Un
+# /home/<qui>/... ou un chemin du depot, eux, nomment la machine : a signaler.
+CHEMIN_ABS = re.compile(r"/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*/?")
 WIDTHS = ("40", "80", "120")
 # Largeur de reference : celle d'un terminal standard, donc du README.
 REF = "80"
@@ -178,6 +184,14 @@ class Neutral:
                 pairs.append((p, ph))
         self.pairs = sorted(pairs, key=lambda x: -len(x[0]))
         self.used = False
+        # RACINES de la capture : tout ce qui nomme le lieu de l'execution.
+        # Sert au controle de fuite, qui est RELATIONNEL (voir controle_fuites).
+        # Le HOME est inclus : c'est lui qui rend `/home/<qui>/...` detectable
+        # meme quand ni le depot ni $OUT n'apparaissent tels quels.
+        home = os.path.expanduser("~")
+        self.racines = sorted(({p for p, _ in self.pairs}
+                               | {home, os.path.realpath(home)}) - {""},
+                              key=len)
 
     def __call__(self, text):
         t = text
@@ -186,6 +200,28 @@ class Neutral:
                 t = t.replace(p, ph)
                 self.used = True
         return t
+
+
+def controle_fuites(texte, racines):
+    """Retourne le premier chemin qui nomme le lieu de la capture, None sinon.
+
+    Un chemin est une FUITE s'il est en relation d'prefixes (dans les DEUX
+    sens) avec une RACINE de la capture : un diagnostic peut citer le chemin
+    complet, ou un ancetre tronque par la largeur du tableau. `racines` vient
+    de Neutral.racines (depot, sortie, travail, sources, scripts, HOME).
+    Un chemin documente par le README (`/root/bin`, `/tmp/sample.bin`) n'est
+    en relation avec AUCUNE racine : il n'est pas une fuite.
+    """
+    for m in CHEMIN_ABS.finditer(texte):
+        tok = m.group(0).rstrip("/")
+        if len(tok) < 2:
+            continue
+        for r in racines:
+            # `tok` descendant d'une racine, ou ancetre d'une racine
+            # (chemin tronque). Le cas `r == tok` est couvert par les deux.
+            if tok == r or tok.startswith(r + "/") or r.startswith(tok):
+                return tok
+    return None
 
 
 def err_signature(err, cmd, neu):
@@ -304,6 +340,225 @@ def text_entry(raw, out, neu):
     return e, None
 
 
+def conversion_entry(raw, key, out, neu):
+    """Cas de CONVERSION : le convertisseur rend des MESSAGES, sa valeur est le
+    FICHIER qu'il ecrit.
+
+    Le harnais a declare UN CONTRAT avant d'executer (`contrat_attendu`) et a
+    mesure les produits apres coup (`mesure_conversion`). Le manifesteur ne
+    devine donc rien : il VERIFIE trois choses independantes.
+
+      1. La stdout/stderr DU CAS est VIDE, aux deux passages. Un convertisseur
+         ne rend rien sur la sortie : si quelque chose y apparait, c'est le
+         harnais qui fuit. Les messages du script porte vivent dans les annexes
+         `.msg*.out` / `.msg*.err`.
+      2. La MESURE est complete et coherente : contrat connu, motif explicite
+         pour `RIEN`/`PANIQUE`, produits == attendus, et le verdict calcule ici
+         doit EGALER le verdict calcule la-bas (`nom_attendu_verifie`). Deux
+         calculateurs d'un meme fait qui divergent = mesure fausse.
+      3. La mesure est REPRODUCTIBLE : produits, octets, schema, hauteur,
+         messages et reste du repertoire de travail identiques entre passages.
+
+    Ce qui est CONTRAT pour le port Rust : le NOM du produit, son SCHEMA, sa
+    HAUTEUR, le CODE DE SORTIE, et le TEXTE des messages (l'annonce
+    `parquet saved: ...` comme le bloc de panique). Les OCTETS du parquet sont
+    un TEMOIN, pas un contrat : une autre version du plugin polars peut les
+    faire bouger, la signature, elle, ne bouge pas.
+    """
+    read, read_bytes = reader(out)
+    e = {"type": "conversion"}
+    cl = read(raw, ".cmdline")
+    if cl:
+        e["commande"] = neu(cl).strip()
+
+    # (1) sortie du cas vide, aux deux passages.
+    for sfx in ("", "2"):
+        ob, eb = read_bytes(raw, ".out" + sfx), read_bytes(raw, ".err" + sfx)
+        if ob is None or eb is None:
+            return None, ("sortie brute absente: raw/%s.out%s (le harnais n'a "
+                          "pas capture le passage)" % (raw, sfx))
+        if ob or eb:
+            return None, ("stdout/stderr d'un cas de conversion NON vides "
+                          "(%d+%d octets) : un message du harnais ou du script "
+                          "porte contamine le cas, ses messages doivent etre "
+                          "annexes" % (len(ob), len(eb)))
+
+    # (2) les DEUX mesures doivent exister : un passage sans mesure est une
+    # preuve perdue, donc un cas faux.
+    mes = {}
+    for k in ("1", "2"):
+        raw_m = read(raw, ".msg" + k)
+        if raw_m is None:
+            return None, ("mesure de conversion absente: raw/%s.msg%s "
+                          "(contrat declare mais jamais mesure)" % (raw, k))
+        try:
+            mes[k] = json.loads(raw_m)
+        except Exception as ex:
+            return None, "mesure %s non parseable: %s" % (k, ex)
+    m1, m2 = mes["1"], mes["2"]
+
+    contrat = m1.get("contrat")
+    if contrat in (None, "", "CONTRAT INCONNU"):
+        return None, ("contrat de conversion inconnu (%r) : le harnais doit "
+                      "declarer avant d'executer, pas decrire apres" % contrat)
+    attendus = m1.get("attendus") or []
+    # Contrat et attendus sont DEUX ecritures du meme fait : ils doivent
+    # coïncider, sinon l'une des deux ment.
+    if contrat in ("RIEN", "PANIQUE"):
+        if attendus:
+            return None, "contrat %s avec des attendus non vides" % contrat
+        if not m1.get("raison"):
+            return None, ("contrat %s sans motif : un « rien » non justifie "
+                          "n'est pas une reference" % contrat)
+    else:
+        if sorted(contrat.split()) != sorted(attendus):
+            return None, ("contrat (%s) != attendus mesures (%s)"
+                          % (contrat, " ".join(attendus)))
+    if m2.get("contrat") != contrat or (m2.get("attendus") or []) != attendus:
+        return None, "contrat different entre les deux passages"
+
+    e["contrat"] = contrat
+    if m1.get("raison"):
+        e["motif_contrat"] = m1["raison"]
+
+    codes = {(read(raw, ".code") or "").strip(),
+             (read(raw, ".code2") or "").strip()}
+    codes.discard("")
+    if len(codes) != 1:
+        return None, "code de sortie different entre les deux passages (%s)" % codes
+    code = int(codes.pop())
+    e["code_sortie"] = code
+    for k, mm in (("1", m1), ("2", m2)):
+        if mm.get("code_porte") != code:
+            return None, ("code du script porte (%s) != code du cas (%s) au "
+                          "passage %s : un garde-fou du harnais a masque le "
+                          "script" % (mm.get("code_porte"), code, k))
+    e["code_script_porte"] = code
+
+    # (3) produits : ce qui a ete ecrit, et ce que le script ANNONCE.
+    def profils(mm):
+        return [(p.get("nom"), p.get("sha256_octets"), p.get("taille"),
+                 p.get("schema"), p.get("height")) for p in mm.get("produits") or []]
+
+    got = {p.get("nom") for p in m1.get("produits") or []}
+    if contrat in ("RIEN", "PANIQUE"):
+        if got:
+            return None, ("contrat %s mais des produits existent (%s) : soit la "
+                          "regle lue est fausse, soit le script ecrit ailleurs"
+                          % (contrat, ", ".join(sorted(got))))
+    else:
+        if got != set(attendus):
+            return None, ("produits (%s) != attendus (%s)"
+                          % (", ".join(sorted(got)), ", ".join(sorted(attendus))))
+    # Le verdict calcule ICI doit egaler celui calcule dans la mesure.
+    for p in m1.get("produits") or []:
+        attendu = p.get("nom") in set(attendus)
+        if p.get("nom_attendu_verifie") is not attendu:
+            return None, ("desaccord sur le verdict d'attendu pour %r : mesure=%s "
+                          "manifesteur=%s"
+                          % (p.get("nom"), p.get("nom_attendu_verifie"), attendu))
+    if profils(m1) != profils(m2):
+        return None, ("produits DIFFERENTS entre les deux passages : la "
+                      "conversion n'est pas reproductible sur ces octets")
+    if (m1.get("autres_fichiers") or []) != (m2.get("autres_fichiers") or []):
+        return None, ("reste du repertoire de travail different entre les deux "
+                      "passages (fichier temporaire non nettoye ?)")
+
+    produits = []
+    for p in m1.get("produits") or []:
+        q = {"nom": p.get("nom"), "sha256_octets": p.get("sha256_octets"),
+             "taille": p.get("taille"), "schema": p.get("schema"),
+             "hauteur": p.get("height")}
+        if p.get("nom_annonce"):
+            q["nom_annonce"] = p["nom_annonce"]
+            # Le nom que le script ANNONCE doit etre le nom MESURE : un script
+            # qui dit ecrire X et ecrit Y est un bug 1:1 a consigner.
+            if p["nom_annonce"] != p.get("nom"):
+                return None, ("le script annonce %r mais a ecrit %r"
+                              % (p["nom_annonce"], p.get("nom")))
+            q["nom_attendu_verifie"] = True
+        else:
+            q["nom_attendu_verifie"] = p.get("nom") in set(attendus)
+            if p.get("nom"):
+                q["note"] = ("aucune annonce de nom dans les messages du script : "
+                             "le nom attendu vient de la regle lue dans son code")
+        q["octets_contrat"] = False
+        q["signature_contrat"] = True
+        produits.append(q)
+    if produits:
+        e["produits"] = produits
+        e["note_octets"] = ("les octets du parquet sont un TEMOIN (identiques aux "
+                            "deux passages, donc reproductibles dans cette "
+                            "generation) ; le CONTRAT portable est nom + schema + "
+                            "hauteur, invariants d'une version de polars a l'autre")
+    if m1.get("autres_fichiers"):
+        # Le reste du workdir est une PREUVE : la source n'a pas ete detruite,
+        # le `.unzip.tmp` d'un `--eager` a ete supprime, aucun sidecar inopine.
+        e["autres_fichiers"] = m1["autres_fichiers"]
+    if m1.get("commande_portee"):
+        e["commande_portee"] = neu(m1["commande_portee"]).strip()
+    if m1.get("source_sur_place"):
+        # Le nom de la source DEPOSEE dans le repertoire de travail : la cle du
+        # cas porte deja le hash de cette source, ce champ nomme le FICHIER lu.
+        # C'est aussi la preuve que la source est restee en place (voir
+        # `autres_fichiers`) : un convertisseur qui detruit son entree nest pas
+        # un comportement 1:1 acceptable en silence.
+        e["source_sur_place"] = m1["source_sur_place"]
+
+    # MESSAGES du script porte : deux hashes comme pour les cas texte (le bloc
+    # d'une panique nushell cite le CHEMIN du script, donc brut != neutralise).
+    msg = {}
+    for k in ("1", "2"):
+        ob, eb = read_bytes(raw, ".msg%s.out" % k), read_bytes(raw, ".msg%s.err" % k)
+        if ob is None or eb is None:
+            return None, ("annexe de message absente: raw/%s.msg%s.[out|err]"
+                          % (raw, k))
+        msg[k] = (ob, eb)
+    e["octets_messages_stdout"] = len(msg["1"][0])
+    e["octets_messages_stderr"] = len(msg["1"][1])
+    e["sha256_messages_stdout_brut"] = sha(msg["1"][0])
+    e["sha256_messages_stderr_brut"] = sha(msg["1"][1])
+    t1o = neu(strip_ansi(msg["1"][0].decode("utf-8", "replace")))
+    t1e = neu(strip_ansi(msg["1"][1].decode("utf-8", "replace")))
+    e["sha256_messages_stdout"] = sha(t1o)
+    e["sha256_messages_stderr"] = sha(t1e)
+    e["messages_portables"] = (e["sha256_messages_stdout"] ==
+                               e["sha256_messages_stdout_brut"]
+                               and e["sha256_messages_stderr"]
+                               == e["sha256_messages_stderr_brut"])
+    if not e["messages_portables"]:
+        # Un diagnostic nushell cite le CHEMIN du script qu'il blame
+        # (`,-[<chemin>/kunai_to_flatten_parquet.nu:12:100]`). Le contrat
+        # portable est donc le sha du texte ou les seuls prefixes DECLARES ont
+        # ete remplaces ; le sha brut ne vaut que dans ce repertoire. Le DIRE
+        # est obligatoire : un `false` sans motif serait un contrat flou.
+        e["chemin_canonicalise"] = (
+            "le message du script porte nomme un chemin (diagnostic nushell): "
+            "sha256_messages_* est calcule sur le texte ou les prefixes "
+            "declares (<OUT>/<REPO>) sont remplaces; les sha *_brut ne sont "
+            "reproductibles que dans le meme repertoire")
+    e["deterministe"] = (msg["1"] == msg["2"])
+    if not e["deterministe"]:
+        return None, ("messages du script porte DIFFERENTS entre les deux "
+                      "passages : la reference n'est pas reproductible")
+    if t1o.strip():
+        e["messages_stdout"] = t1o if len(t1o) <= 2000 else t1o[:1200]
+    if t1e.strip():
+        e["messages_stderr"] = t1e if len(t1e) <= 2000 else t1e[:1200]
+
+    # PANIQUE : la panique du script porte est un COMPORTEMENT 1:1 consigne, pas
+    # une defaillance du harnais. Signature comme une erreur (empreinte +
+    # message) ET conservee en texte, avec son code reel.
+    if contrat == "PANIQUE":
+        sig = err_signature(msg["1"][1].decode("utf-8", "replace"), "", neu)
+        sig2 = err_signature(msg["2"][1].decode("utf-8", "replace"), "", neu)
+        e["erreur_attendue"] = m1["raison"]
+        e["erreur"] = sig
+        if sig != sig2:
+            return None, "panique NON reproductible entre les deux passages"
+    return e, None
+
+
 def sources_contract(out, repo, neu):
     """Recopie le registre versionne et le REVERIFIE sur les octets lus ici."""
     reg = os.path.join(out, "manifest", "readme_gt_sources.tsv")
@@ -373,10 +628,14 @@ def provenance(out, repo, neu):
         scripts[n] = shafile(os.path.join(out, "scripts", n))
     p = {
         "nu_version": ctx.get("nu_version", "inconnue"),
-        "plugin_polars": json.loads(ctx["nu_plugin_polars"]) if (
-            ctx.get("nu_plugin_polars") or "{}").startswith("{") else "inconnu",
         "noyau": ctx.get("noyau", "inconnu"),
         "hote": ctx.get("hote", "inconnu"),
+        # `plugin list | where name == polars | to json --raw` rend un TABLEAU
+        # JSON (une entite par plugin installe), pas un objet : accepter `[`.
+        # Le consigner est indispensable : le rendu du plugin polars depend de
+        # SA version, donc un chiffre de la GT est ininterpretable sans elle.
+        "plugin_polars": json.loads(ctx["nu_plugin_polars"]) if (
+            (ctx.get("nu_plugin_polars") or "{}")[:1] in "{[") else "inconnu",
         "commit_depot": git("rev-parse", "HEAD"),
         "branches": git("rev-parse", "--abbrev-ref", "HEAD"),
         "script_nushell_portes": scripts,
@@ -410,6 +669,21 @@ def edition(prev_path, manifest, errs):
         if v.get("type") == "texte":
             return "texte:" + v.get("sha256_stdout", "?") + "|" + v.get(
                 "sha256_stderr", "?")
+        if v.get("type") == "conversion":
+            # L'identite d'une conversion est son CONTRAT + sa SIGNATURE (nom,
+            # schema, hauteur) + ses MESSAGES + son code. Pas ses octets : ils
+            # peuvent bouger d'une version de polars a l'autre sans que le
+            # comportement change, et une chaine d'editions qui tremble sur les
+            # octets ferait passer un changement anodin pour une regression.
+            sig = sorted("%s:%s:%s" % (p["nom"],
+                                       sha(canon(p["schema"]))[:16],
+                                       p["hauteur"])
+                         for p in v.get("produits", []))
+            return ("conv:%s:%s:%s:%s:%s:c%d"
+                    % (v.get("contrat"), ",".join(sig),
+                       v.get("sha256_messages_stdout", "?"),
+                       v.get("sha256_messages_stderr", "?"),
+                       v.get("code_script_porte"), v.get("code_sortie")))
         if "sha256_multiset" in v:
             return "json:" + v["sha256_multiset"]
         if "erreur" in v:
@@ -477,6 +751,17 @@ def main():
 
         if kind == "texte":
             e, why = text_entry(raw, out, neu)
+            if e is None:
+                errs.append((key, why))
+                continue
+            manifest[key] = e
+            continue
+
+        # Le TYPE vient de cases.tsv, JAMAIS d'une supposition sur la stdout :
+        # deviner le type est ce qui faisait classer un `filter_events -e 1,2,61`
+        # REUSSI en « erreur » (sa mesure passait pour une sortie d'erreur).
+        if kind == "conversion":
+            e, why = conversion_entry(raw, key, out, neu)
             if e is None:
                 errs.append((key, why))
                 continue
@@ -637,20 +922,31 @@ def main():
                   "stdout et stderr, codes ANSI inclus, plus le code de sortie"),
         "erreurs": ("un code de sortie non zero est une ERREUR consignee, jamais "
                     "une sortie vide"),
+        "conversion": ("un cas de type conversion a une stdout/stderr de cas "
+                       "VIDE par construction : sa valeur est le FICHIER produit. "
+                       "Le contrat (attendu declare AVANT execution) est verifie "
+                       "contre les produits mesures, et le port Rust compare nom "
+                       "+ schema + hauteur + code de sortie + texte des messages "
+                       "annexes; les octets du parquet sont un temoin, pas le "
+                       "contrat"),
     }
 
     # FUITES : on balaie le manifeste ENTIER avant de l'ecrire.
-    blob = canon(manifest)
-    fuites = sorted(set(LEAK.findall(blob)))
-    if fuites:
-        errs.append(("fuites", "le manifeste contient des chemins non portables: "
-                     + ", ".join(fuites)))
-        for k, v in manifest.items():
-            if k.startswith("_"):
-                continue
-            hit = LEAK.findall(canon(v))
-            if hit:
-                errs.append((k, "fuite %s" % ",".join(sorted(set(hit)))))
+    # Un chemin n'est une fuite que s'il nomme LE LIEU DE LA CAPTURE (voir
+    # controle_fuites) : le README documente des chemins (`/root/bin`,
+    # `/tmp/sample.bin`) et ceux-la doivent rester dans la reference.
+    fuites = []
+    for k, v in manifest.items():
+        if k.startswith("_"):
+            continue
+        hit = controle_fuites(canon(v), neu.racines)
+        if hit:
+            errs.append((k, "fuite (chemin du lieu de capture): %s" % hit))
+            fuites.append(hit)
+    hit = controle_fuites(canon({k: v for k, v in manifest.items()
+                                 if k.startswith("_")}), neu.racines)
+    if hit:
+        errs.append(("meta", "fuite (chemin du lieu de capture): %s" % hit))
 
     path = os.path.join(out, "gt.json")
     if errs:
@@ -671,6 +967,16 @@ def main():
           % sum(1 for k in cas if manifest[k].get("type") == "donnees"))
     print("  texte (octets bruts):      %d"
           % sum(1 for k in cas if manifest[k].get("type") == "texte"))
+    conv = [k for k in cas if manifest[k].get("type") == "conversion"]
+    print("  conversion (produit signe): %d" % len(conv))
+    for k in conv:
+        v = manifest[k]
+        print("     %-64s contrat=%-26s produits=%s"
+              % (k[:64], v["contrat"],
+                 ",".join("%s(h=%s)" % (p["nom"], p["hauteur"])
+                          for p in v.get("produits", [])) or "-"))
+    print("     messages non portables (chemin cite): %d"
+          % sum(1 for k in conv if not manifest[k]["messages_portables"]))
     print("  succes avec message:       %d"
           % sum(1 for k in cas
                 if manifest[k].get("note") and "sha256" in manifest[k]))
@@ -697,12 +1003,22 @@ def main():
     print("  artefact `index` rencontre: %d (prouve retire: %d, conserve: %d)"
           % (len(art), len(ok), len(art) - len(ok)))
     ed = manifest["_edition"]
-    print("  edition: %d cas identiques, %d ajoutes, %d retires, %d modifies"
-          % (ed["cas_communs_identiques"], len(ed["cas_ajoutes"]),
-             len(ed["cas_retires"]), len(ed["cas_modifies"])))
+    if "cas_communs_identiques" in ed:
+        print("  edition: %d cas identiques, %d ajoutes, %d retires, %d modifies"
+              % (ed["cas_communs_identiques"], len(ed["cas_ajoutes"]),
+                 len(ed["cas_retires"]), len(ed["cas_modifies"])))
+        for c in ed["cas_modifies"][:20]:
+            print("     MODIFIE %s\n        avant %s\n        apres %s"
+                  % (c["cle"], c["avant"], c["apres"]))
+    else:
+        print("  edition: chaine ouverte (aucune GT precedente fournie)")
     print("  sources contractuelles reverifiees: %d" % len(
         manifest.get("_sources", {})))
-    print("  fuites de chemin: 0 (balayage du manifeste entier)")
+    # Le chiffre est REEL : le balayage a eu lieu, et s'il avait trouve, rien
+    # n'aurait ete ecrit (retour 1 plus haut). Annoncer 0 sans le mesurer serait
+    # une fausse garantie.
+    print("  fuites de chemin: %d (balayage relationnel du manifeste entier)"
+          % len(fuites))
     print("gt.json: %s" % path)
     return 0
 

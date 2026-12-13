@@ -117,6 +117,11 @@ while [ $# -gt 0 ]; do
         --ecrire) WRITE="$2"; shift 2 ;;
         --out) OUT="$2"; shift 2 ;;
         --prev) PREV="$2"; shift 2 ;;
+        # --smoke : la source la plus SEULE (80 Ko). Valide la plomberie du
+        # harnais et du manifesteur en secondes, sans lire les 24 Mo. Un run
+        # complet reste requis pour produire une GT complete : --smoke ne produit
+        # JAMAIS un manifeste destine a etre versionne (refuse par --ecrire).
+        --smoke) SMOKE=1; shift ;;
         *) echo "option inconnue: $1" >&2; exit 2 ;;
     esac
 done
@@ -124,6 +129,10 @@ done
 HASHES=(15e67237cfda7a9b6cd6d27af76b315c79ad65daeec127f84128904b8c7757dd
         22e4a57ac560ebe1eff8957906589f4dd5934ee555ebcc0f7ba613b07fad2c13
         fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73)
+SMOKE="${SMOKE:-}"
+if [ -n "$SMOKE" ]; then
+    HASHES=(fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73)
+fi
 # Les 3 formats annoncés par le README : .jsonl.gz, .jsonl brut, .parquet aplati.
 EXTS=(kunai.jsonl.gz kunai.jsonl kunai.jsonl.parquet)
 REGISTRE="$REPO/rust-version/tests/readme_gt_sources.tsv"
@@ -177,7 +186,20 @@ verif_registre() {
     # Le registre doit decrire EXACTEMENT les sources que le harness va lire.
     local attendu=$(printf '%s\n' "${HASHES[@]}" | sort | tr '\n' ' ')
     local declares=$(grep -v '^#' "$REGISTRE" | cut -f3 | sed 's#^logs/ngsoti/##;s#/[^/]*$##' | sort -u | tr '\n' ' ')
-    if [ "$attendu" != "$declares" ]; then
+    # En --smoke, le harness ne lit qu'un SOUS-ENSEMBLE : chaque hash doit etre
+    # declare, mais le registre peut decrire plus. L'egalite stricte reste
+    # exigee en run complet, sans quoi un cas pourrait reposer sur une source
+    # que personne n'a declaree.
+    if [ -n "$SMOKE" ]; then
+        local h
+        for h in "${HASHES[@]}"; do
+            case " $declares " in
+                *" $h "*) : ;;
+                *) echo "GARDE-FOU: source lue par le harness mais absente du registre: $h" >&2
+                   return 1 ;;
+            esac
+        done
+    elif [ "$attendu" != "$declares" ]; then
         echo "GARDE-FOU: registre et harness en desaccord sur les sources" >&2
         echo "   harness : $attendu" >&2; echo "   registre: $declares" >&2; return 1; fi
     echo "registre: $n source(s) contractuelle(s) verifiee(s) (sha256, taille, git, miroir)"
@@ -218,8 +240,13 @@ cp "$REGISTRE" "$OUT/manifest/readme_gt_sources.tsv"
   printf 'noyau\t%s\n' "$(uname -sr)"
   printf 'hote\t%s\n' "$(hostname -s 2>/dev/null || echo inconnu)"
 } >"$OUT/contexte.json"
-if ! grep -q '^nu_plugin_polars\t\[' "$OUT/contexte.json"; then
-    echo "GARDE-FOU: plugin polars introuvable (`nu -n` est interdit, voir pige 1)" >&2
+# grep ne connait pas \t: la verification passe par awk sur le deuxieme champ.
+if ! awk -F'\t' '$1=="nu_plugin_polars" && $2 ~ /^\[/ {f=1} END{exit !f}' \
+        "$OUT/contexte.json"; then
+    # Pas de backticks ici: ils seraient une substitution de commande.
+    echo "GARDE-FOU: plugin polars introuvable dans la liste des plugins" >&2
+    echo "   (le harnais ne doit jamais lancer nushell avec -n: sans plugin," >&2
+    echo "    aucune des requetes portees ne fonctionne, voir pige 1)" >&2
     exit 3
 fi
 echo "contexte: nushell $(nu --version), plugin polars $(sed -n 's/.*"version":"\([^"]*\)".*/\1/p' "$OUT/contexte.json" | head -1)"
@@ -289,6 +316,15 @@ run() {
     if [ -n "${PRE:-}" ]; then eval "$PRE"; fi
     { "$@"; } >"$OUT/raw/$n.out" 2>"$OUT/raw/$n.err"
     echo "$?" >"$OUT/raw/$n.code"
+    # ANNEXE (mesure) : les gabarits de conversion ecrivent leur MESURE
+    # structurelle et les messages du script dans des fichiers annexes, pas sur
+    # la stdout du cas. Chaque passage doit garder SA mesure : le 1er passage
+    # est deplace en `.mesure1`/`.msg1.*`, le 2e passera en `.mesure2`/`.msg2.*`.
+    # Sans ce deplacement, le second passage ecraserait la mesure du premier et
+    # la preuve de reproductibilite porterait sur le MEME fichier.
+    mv -f "$OUT/raw/$n.msg" "$OUT/raw/$n.msg1" 2>/dev/null
+    mv -f "$OUT/raw/$n.msg.out" "$OUT/raw/$n.msg1.out" 2>/dev/null
+    mv -f "$OUT/raw/$n.msg.err" "$OUT/raw/$n.msg1.err" 2>/dev/null
     # RUN2=1 (defaut pour les requetes/agregats) : MEMME cas lance DEUX FOIS.
     # C'est la preuve que la reference est reproductible ; le manifeste compare
     # les deux passages et consigne un sha TRIE quand seul l'ordre bouge.
@@ -296,30 +332,229 @@ run() {
         if [ -n "${PRE:-}" ]; then eval "$PRE"; fi
         { "$@"; } >"$OUT/raw/$n.out2" 2>"$OUT/raw/$n.err2"
         echo "$?" >"$OUT/raw/$n.code2"
+        mv -f "$OUT/raw/$n.msg" "$OUT/raw/$n.msg2" 2>/dev/null
+        mv -f "$OUT/raw/$n.msg.out" "$OUT/raw/$n.msg2.out" 2>/dev/null
+        mv -f "$OUT/raw/$n.msg.err" "$OUT/raw/$n.msg2.err" 2>/dev/null
     fi
-    printf '%s\t%s\n' "$raw" "$key" >>"$CASES"
+    # Le TYPE du cas est ecrit dans cases.tsv : le manifesteur ne doit pas
+    # DEVINER si une sortie est une donnee ou la trace d une conversion.
+    if [ -n "${CONV:-}" ]; then
+        printf '%s\t%s\tconversion\n' "$raw" "$key" >>"$CASES"
+    else
+        printf '%s\t%s\n' "$raw" "$key" >>"$CASES"
+    fi
 }
+
+# conv_run <cle> <raw> <commande...> : cas de CONVERSION. La sortie utile est
+# une MESURE ANNEXEE (voir lib.sh) : le type consigne est `conversion`, jamais
+# `donnees`.
+conv_run() { CONV=1; run "$@"; CONV=""; }
 
 # --- gabarits de cas de conversion (lancés dans un workdir jetable) ----------
 cat >"$OUT/tpl/lib.sh" <<'LIB'
-sign_parquet() { # signature structurelle : schéma + hauteur, sans into-nu
+# ===========================================================================
+# AIDES DES CAS DE CONVERSION
+# ===========================================================================
+# UN CONVERTISSEUR NE REND PAS DES DONNEES, IL REND DES MESSAGES. Sa sortie
+# utile est le FICHIER qu'il ecrit. Melanger les deux dans la stdout du cas
+# produisait l'une des deux fautes :
+#   * la mesure structurelle (nom, schema, hauteur) passait pour un payload de
+#     donnees kunai -> FAUX cas `donnees` ;
+#   * ou la mesure etait annexe et le cas, a stdout vide, tombait en « sortie
+#     vide legitime » -> cas PRIVE de signature, ce qui viole le contrat « tout
+#     fichier lu par un cas est signe ».
+# D'ou, par passage, trois fichiers ANNEXES que run() deplace en `.msg1/.msg2` :
+#   $ANN      : la MESURE (JSON) des produits du passage
+#   $ANN.out  : stdout DU SCRIPT PORTE (ses messages : « converting … »,
+#               « parquet saved: … », « save filtered_events in: … »)
+#   $ANN.err  : sa stderr (le texte d'une panique 1:1 est une reference)
+# La stdout et la stderr DU CAS sont donc vides par construction : le
+# manifesteur le VERIFIE au lieu de le supposer. Notre propre diagnostic va dans
+# $DIAG, jamais dans la sortie du cas.
+DIAG="${DIAG:-/dev/null}"
+rc=0; PORTEE=""
+
+json_str() { # <chaine> -> literal JSON ; vide -> null
+    [ -z "$1" ] && { printf 'null'; return; }
+    printf '"%s"' "$(printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' \
+        -e 's/\t/\\t/g')"
+}
+liste_json() { local s="" n; for n in "$@"; do
+    [ -n "$s" ] && s="$s, "; s="$s$(json_str "$n")"; done; printf '%s' "$s"; }
+
+sign_parquet() { # signature structurelle : schema + hauteur, sans into-nu
     nu -c "{schema: (polars open '$1' | polars schema),
             height: (polars open '$1' | polars shape | get rows.0)} | to json --raw"
 }
+
+porte() { # lance le script porte, ses messages dans les annexes, rc conserve
+    # Les seuls prefixes neutralises sont ceux que le harnais declare (REPO,
+    # WORK) : `$OUT` n'est PAS exporte aux gabarits et, sous `set -u`, une
+    # reference inexistante fit echouer la commande... et son message d'erreur
+    # se deversait dans la stderr DU CAS (95 octets de « variable sans liaison »
+    # par cas de conversion). Un bug du harnais ne doit jamais devenir une
+    # reference : c'est exactement ce que la regle « stdout/stderr du cas de
+    # conversion sont vides » sert a detecter.
+    PORTEE=$(printf '%q ' "$@" | sed -e "s#$REPO#<REPO>#g" -e "s#$WORK#<WORK>#g")
+    "$@" >"$ANN.out" 2>"$ANN.err"
+    rc=$?
+}
+
+# Le nom que le script porte ANNONCE dans son propre message, pas un glob : un
+# `ls *_1_61.parquet` ne trouvait pas `kunai.jsonl_1_2_61.parquet` (l'exemple
+# litteral du README) alors que le script avait reussi. Le caractere initial
+# DOIT etre alphanumerique : l'echo du code source par une panique nushell
+# contient `+ '.parquet'}` et autoriser `.` produirait un faux nom announce.
+annonce_produit() { # <fichiers...> -> premier BASENAME *.parquet rencontre
+    local f a=""
+    for f in "$@"; do
+        [ -f "$f" ] || continue
+        a=$(grep -oE '[A-Za-z0-9_][^[:space:]'"'"'"/()]*\.parquet' "$f" \
+            2>/dev/null | head -1)
+        [ -n "$a" ] && { printf '%s\n' "$a"; return 0; }
+    done
+    printf '\n'
+}
+
+# CE QUI DOIT SORTIR, declare AVANT l'execution. Une mesure qui ne fait que
+# decrire ce qu'elle trouve ne peut jamais declarer le cas faux : c'est le
+# defaut qui faisait passer un `filter_events -e 1,2,61` REUSSI en « erreur »,
+# et un `to_flatten_parquet` sur `.jsonl` en cas sans signature.
+#   RIEN    : le script porte ne doit pas produire de parquet.
+#   PANIQUE : le script casse lui-meme (bug 1:1 consigne) et ne produit rien.
+#   sinon   : noms SEPARES PAR ESPACES, calcules d'apres la regle que le script
+#             porte ecrit dans son propre code (LUE, pas inventee) :
+#   to_parquet (default_output)    : ne retire QUE `.gz` -> `X.jsonl.gz` et
+#                                    `X.jsonl` convergent vers `X.jsonl.parquet`;
+#                                    un `.parquet` est refuse (`skipping …`).
+#   flatten    (setFilename)       : extension `gz` -> `split column '.'` puis
+#                                    `column1 + "_" + column3`, or `kunai.jsonl.gz`
+#                                    n'a que column0..column2 : column3 n'existe
+#                                    PAS, le script PANIQUE. Sinon `$eventslog
+#                                    + ".parquet"` -> `kunai.jsonl.parquet`;
+#                                    un `.parquet` est refuse (`skipping …`).
+#   filter (save_filtered_parquet) : `path parse | get stem` (UNE seule
+#                                    extension retiree) + `_` + ids (virgules ->
+#                                    soulignes) + `.parquet`
+contrat_attendu() { # <basename source> <role> [ids] -> RIEN|PANIQUE|noms...
+    local b="$1" role="$2" ids="${3:-}" ext="${1##*.}"
+    # --output <FILE> force le nom : la regle du script ne s'applique plus,
+    # c'est le nom demande qui devient attendu.
+    if [ "$role" = toparquet ] && [ -n "${ATTENDU_OUT:-}" ]; then
+        printf '%s\n' "$ATTENDU_OUT"; return
+    fi
+    case "$role" in
+        toparquet)
+            [ "$ext" = "parquet" ] && { printf 'RIEN\n'; return; }
+            printf '%s\n' "${b%.gz}.parquet" ;;
+        flatten)
+            [ "$ext" = "parquet" ] && { printf 'RIEN\n'; return; }
+            [ "$ext" = "gz" ] && { printf 'PANIQUE\n'; return; }
+            printf '%s\n' "${b}.parquet" ;;
+        filter)
+            [ -z "$ids" ] && { printf 'CONTRAT INCONNU\n'; return; }
+            printf '%s\n' "${b%.*}_$(printf '%s' "$ids" | tr ',' '_').parquet" ;;
+        *) printf 'CONTRAT INCONNU\n' ;;
+    esac
+}
+
+# Un « rien » sans raison est une mesure abandonnee, pas un resultat : chaque
+# contrat RIEN/PANIQUE est justifie par le code porte qu'il reflete.
+raison_contrat() { # <contrat> <role> <ext> -> motif, vide = garde-fou
+    case "$1:$2:$3" in
+        RIEN:toparquet:parquet)
+            printf '%s\n' "kunai_to_parquet.nu \`main\` refuse une entree deja \
+parquet: \`skipping parquet file …\`, aucune ecriture" ;;
+        RIEN:flatten:parquet)
+            printf '%s\n' "kunai_to_flatten_parquet.nu \`main\` refuse une \
+entree deja parquet: \`skipping parquet file …\`, aucune ecriture" ;;
+        PANIQUE:flatten:gz)
+            printf '%s\n' "kunai_to_flatten_parquet.nu \`setFilename\`: indice \
+\`column3\` d'un \`split column '.'\` qui n'en produit que trois pour un nom \
+\`.gz\` a trois champs (bug 1:1 a reproduire)" ;;
+    esac
+}
+
+# Mesure : TOUT les parquets presents (pas le premier : deux options peuvent
+# ecrire cote a cote), SAUF la source que le harnais a deposee lui-meme dans le
+# workdir : sans cette exclusion, `to_parquet … kunai.jsonl.parquet` ferait
+# compter la SOURCE comme produit. Les AUTRES fichiers restes sont listes : ce
+# reste est une preuve (le `.gz` n'a pas ete detruit, le `.unzip.tmp` d'un
+# `--eager` a bien ete supprime). Tout est en BASENAMES : un message
+# `parquet saved: /chemin/x.parquet` ne doit pas injecter dans une donnee un
+# chemin de travail que le manifesteur ne neutralise pas.
+emit_produit() { # <workdir> <contrat> ; attendus globaux $ATTENDUS
+    local w="$1" contrat="$2" a f prod verif sig json="" n
+    declare -A att=()
+    for n in ${ATTENDUS:-}; do att["$n"]=1; done
+    a=$(annonce_produit "$ANN.out" "$ANN.err")
+    for f in "$w"/*.parquet; do
+        [ -f "$f" ] || continue
+        prod=$(basename "$f")
+        [ "$prod" = "$(basename "$SRC")" ] && continue
+        verif=null
+        if [ -n "${ATTENDUS:-}" ]; then
+            if [ -n "${att[$prod]:-}" ]; then verif=true; else verif=false; fi
+        fi
+        # `nom_attendu_verifie: false` = produit INATTENDU. Le contrat est
+        # evalue AUSSI par le manifesteur, qui a la liste des attendus : la
+        # mesure reste descriptive, la decision est centralisee et verifiable
+        # (le manifesteur compare les deux verdicts et casse s'ils divergent).
+        sig=$(sign_parquet "$f") || { printf 'GARDE-FOU: signature impossible pour %s\n' "$f" >>"$DIAG"; return 3; }
+        [ -n "$json" ] && json="$json, "
+        json="$json{\"nom\": $(json_str "$prod"), \"nom_annonce\": $(json_str "${a:-}"), \"nom_annonce_ou_repli\": $( [ -n "${a:-}" ] && echo true || echo false), \"nom_attendu_verifie\": $verif, \"sha256_octets\": $(json_str "$(sha256sum "$f" | cut -d' ' -f1)"), \"taille\": $(stat -c%s "$f"), $(printf '%s' "$sig" | sed 's/^{\(.*\)}$/\1/')}"
+    done
+    local autres=""
+    for f in "$w"/*; do
+        [ -f "$f" ] || continue
+        case "${f##*.}" in parquet) continue ;; esac
+        [ -n "$autres" ] && autres="$autres, "
+        autres="$autres$(json_str "$(basename "$f")")"
+    done
+    printf '{"contrat": %s, "raison": %s, "attendus": [%s], "commande_portee": %s, "code_porte": %s, "source_sur_place": %s, "produits": [%s], "autres_fichiers": [%s]}\n' \
+        "$(json_str "$contrat")" "$(json_str "${RAISON:-}")" \
+        "$(liste_json ${ATTENDUS:-})" "$(json_str "$PORTEE")" "$rc" \
+        "$(json_str "$(basename "$SRC")")" "$json" "$autres" >"$ANN"
+    # La mesure doit touJOURS exister et etre lisible : un contrat RIEN ou
+    # PANIQUE sans annexe serait une perte de preuve, donc un cas faux.
+    [ -s "$ANN" ] || { printf 'GARDE-FOU: mesure vide pour %s\n' "$ANN" >>"$DIAG"; return 3; }
+    return 0
+}
+
+mesure_conversion() { # <workdir> <role>
+    local w="$1" role="$2" contrat ext
+    ext="${SRC##*.}"
+    contrat=$(contrat_attendu "$(basename "$SRC")" "$role" "${IDS:-}")
+    case "$contrat" in
+        "CONTRAT INCONNU")
+            printf 'GARDE-FOU: role de conversion inconnu: %s\n' "$role" >>"$DIAG"
+            return 2 ;;
+        RIEN|PANIQUE)
+            RAISON=$(raison_contrat "$contrat" "$role" "$ext")
+            if [ -z "$RAISON" ]; then
+                printf 'GARDE-FOU: contrat %s sans raison pour %s/%s\n' \
+                    "$contrat" "$role" "$(basename "$SRC")" >>"$DIAG"
+                return 2
+            fi
+            export RAISON; ATTENDUS="" ;;
+        *) ATTENDUS="$contrat" ;;
+    esac
+    export ATTENDUS
+    emit_produit "$w" "$contrat"
+}
 LIB
 
-# filter_events : émit {produit, schema, height} ; le nom réel est découvert.
+# filter_events : lit gz/jsonl/parquet DIRECTEMENT (pas de conversion), puis
+# enregistre `<stem>_<ids>.parquet`. Ses messages vont dans les annexes.
 cat >"$OUT/tpl/filter.sh" <<'TPL'
 set -uo pipefail
 . "$LIB"
 cd "$WORK"
-nu "$REPO/kunai_filter_events.nu" "$(basename "$SRC")" $OPTS >"$CMDLOG" 2>&1
-f=$(ls "$WORK"/*_1_61.parquet 2>/dev/null | head -1)
-if [ -z "$f" ]; then
-    cat "$CMDLOG"
-    exit 1
-fi
-echo "{\"produit\": \"$(basename "$f")\", $(sign_parquet "$f" | sed 's/^{//')"
+porte nu "$REPO/kunai_filter_events.nu" "$(basename "$SRC")" $OPTS
+# Le CODE REEL du script porte est le code du cas : un garde-fou du harnais ne
+# doit jamais le masquer, et une panique 1:1 ne doit jamais devenir un 0.
+mesure_conversion "$WORK" filter || exit 3
+exit "$rc"
 TPL
 
 # to_parquet : règle de nommage par DÉFAUT (preuve de convergence des noms).
@@ -327,27 +562,21 @@ cat >"$OUT/tpl/toparquet.sh" <<'TPL'
 set -uo pipefail
 . "$LIB"
 cd "$WORK"
-nu "$REPO/kunai_to_parquet.nu" "$(basename "$SRC")" $OPTS >"$CMDLOG" 2>&1
-f=$(ls "$WORK"/*.parquet 2>/dev/null | head -1)
-if [ -z "$f" ]; then
-    echo "AUCUN PARQUET (voir .cmd)" >&2
-    exit 1
-fi
-echo "{\"produit\": \"$(basename "$f")\", $(sign_parquet "$f" | sed 's/^{//')"
+porte nu "$REPO/kunai_to_parquet.nu" "$(basename "$SRC")" $OPTS
+mesure_conversion "$WORK" toparquet || exit 3
+exit "$rc"
 TPL
 
-# to_flatten_parquet : le `.gz` doit casser (bug setFilename/column3).
+# to_flatten_parquet : le `.gz` doit PANIQUER (bug setFilename/column3), le
+# `.jsonl` doit ecrire `kunai.jsonl.parquet` (double extension pour un `.gz`
+# non gz), le `.parquet` doit etre refuse.
 cat >"$OUT/tpl/flatten.sh" <<'TPL'
 set -uo pipefail
 . "$LIB"
 cd "$WORK"
-nu "$REPO/kunai_to_flatten_parquet.nu" "$(basename "$SRC")" $OPTS >"$CMDLOG" 2>&1
-f=$(ls "$WORK"/*.parquet 2>/dev/null | head -1)
-if [ -z "$f" ]; then
-    echo "AUCUN PARQUET (voir .cmd)" >&2
-    exit 1
-fi
-echo "{\"produit\": \"$(basename "$f")\", $(sign_parquet "$f" | sed 's/^{//')"
+porte nu "$REPO/kunai_to_flatten_parquet.nu" "$(basename "$SRC")" $OPTS
+mesure_conversion "$WORK" flatten || exit 3
+exit "$rc"
 TPL
 
 workdir_for() { # $1 = slug unique -> workdir contenant une copie de la source
@@ -359,8 +588,19 @@ workdir_for() { # $1 = slug unique -> workdir contenant une copie de la source
 # parte des MEMES octets que le 1er (le convertisseur a pu ecrire a cote).
 PRE_WORK() { printf "rm -rf '%s'; mkdir -p '%s'; cp '%s' '%s/'" "$1" "$1" "$2" "$1"; }
 env_case() { # <template> <workdir> <source> <opts> <raw>
+    # <ids> <attendu_out> sont des PARAMETRES, pas des variables d'environnement
+    # exportees : une affectation placee devant un appel de fonction bash reste
+    # visible APRES l'appel, donc un `IDS=…` deplaceur contaminerait le cas
+    # suivant avec le nom d'un precedent.
+    # $ANN designe le TRIPLETT d annexes de MESURE (mesure + stdout + stderr du
+    # script porte). <attendu_out> force le nom attendu quand l'option --output
+    # l'impose ; <ids> sert a la regle de nommage de filter_events. Le
+    # diagnostic du harnais va dans $DIAG : il ne doit jamais souiller la
+    # stdout/stderr du cas, qui doivent rester vides par construction.
     LIB="$OUT/tpl/lib.sh" REPO="$REPO" WORK="$2" SRC="$3" OPTS="$4" \
-    CMDLOG="$OUT/raw/$5.cmd" bash "$OUT/tpl/$1.sh"
+    ANN="$OUT/raw/$5.msg" DIAG="$OUT/log_diag.txt" \
+    IDS="${6:-}" ATTENDU_OUT="${7:-}" \
+    bash "$OUT/tpl/$1.sh"
 }
 
 # --- cas de requête : nom + options (couvre --top, --all, --filter, --public,
@@ -421,8 +661,10 @@ for f in "${FILES[@]}"; do
 done
 
 # --- kunai_filter_events.nu -e <ids> -s : parquet filtré (nom + schéma + hauteur)
-# Le script écrit <stem>_<ids>.parquet dans le dossier COURANT (stem = une seule
-# extension retirée) : exécution dans un workdir jetable, nom découvert par glob.
+# Le script ecrit `<stem>_<ids>.parquet` dans le dossier COURANT (stem = UNE
+# seule extension retiree) : execution dans un workdir jetable. Le nom n'est
+# pas decouvert par un glob, il est CALCULE d'apres la regle du script porte et
+# VERIFIE contre ce que le script annonce lui-meme.
 i=0
 for f in "${FILES[@]}"; do
     i=$((i + 1))
@@ -431,8 +673,8 @@ for f in "${FILES[@]}"; do
     # le convertisseur ecrit dans le workdir : le 2e passage doit repartir de la
     # source seule, sinon il relirait le parquet qu'il vient de produire.
     PRE="$(PRE_WORK "$w" "$f")"
-    run "filter_events@@$d@@$b@@-e 1,61 -s" "f$i" \
-        env_case filter "$w" "$f" "-e 1,61 -s" "f$i"
+    conv_run "filter_events@@$d@@$b@@-e 1,61 -s" "f$i" \
+        env_case filter "$w" "$f" "-e 1,61 -s" "f$i" "1,61"
 done
 PRE=""
 
@@ -447,7 +689,7 @@ for f in "${FILES[@]}"; do
     d=$(basename "$(dirname "$f")"); b=$(basename "$f")
     w=$(workdir_for "p$i" "$f")
     PRE="$(PRE_WORK "$w" "$f")"
-    run "to_parquet@@$d@@$b" "p$i" env_case toparquet "$w" "$f" "" "p$i"
+    conv_run "to_parquet@@$d@@$b" "p$i" env_case toparquet "$w" "$f" "" "p$i"
 done
 PRE=""
 
@@ -457,17 +699,17 @@ SMALL="$SRC/fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73/kun
 if [ -f "$SMALL" ]; then
     w=$(workdir_for "pflat" "$SMALL")
     PRE="$(PRE_WORK "$w" "$SMALL")"
-    run "to_parquet@@fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73@@kunai.jsonl.gz@@--noflat" \
+    conv_run "to_parquet@@fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73@@kunai.jsonl.gz@@--noflat" \
         "pnf" env_case toparquet "$w" "$SMALL" "--noflat" "pnf"
     w=$(workdir_for "peager" "$SMALL")
     PRE="$(PRE_WORK "$w" "$SMALL")"
-    run "to_parquet@@fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73@@kunai.jsonl.gz@@--eager" \
+    conv_run "to_parquet@@fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73@@kunai.jsonl.gz@@--eager" \
         "pea" env_case toparquet "$w" "$SMALL" "--eager" "pea"
     # Source déjà parquet : le script doit refuser (« skipping parquet file … »).
     w=$(workdir_for "ppq" "$SRC/fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73/kunai.jsonl.parquet")
     PRE="$(PRE_WORK "$w" \
         "$SRC/fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73/kunai.jsonl.parquet")"
-    run "to_parquet@@fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73@@kunai.jsonl.parquet" \
+    conv_run "to_parquet@@fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73@@kunai.jsonl.parquet" \
         "ppq" env_case toparquet "$w" \
         "$SRC/fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73/kunai.jsonl.parquet" \
         "" "ppq"
@@ -482,7 +724,7 @@ for f in "${FILES[@]}"; do
     d=$(basename "$(dirname "$f")"); b=$(basename "$f")
     w=$(workdir_for "t$i" "$f")
     PRE="$(PRE_WORK "$w" "$f")"
-    run "to_flatten_parquet@@$d@@$b" "t$i" env_case flatten "$w" "$f" "" "t$i"
+    conv_run "to_flatten_parquet@@$d@@$b" "t$i" env_case flatten "$w" "$f" "" "t$i"
 done
 PRE=""
 
@@ -607,28 +849,29 @@ for f in "${FILES[@]}"; do
     d=$(basename "$(dirname "$f")"); b=$(basename "$f")
     w=$(workdir_for "fe$i" "$f")
     PRE="$(PRE_WORK "$w" "$f")"
-    run "filter_events@@$d@@$b@@-e 1,2,61 -s" "fe$i" \
-        env_case filter "$w" "$f" "-e 1,2,61 -s" "fe$i"
+    conv_run "filter_events@@$d@@$b@@-e 1,2,61 -s" "fe$i" \
+        env_case filter "$w" "$f" "-e 1,2,61 -s" "fe$i" "1,2,61"
 done
 PRE=""
 if [ -f "$SMALLQ/kunai.jsonl.gz" ]; then
     # --infer-schema <N> : annonce dans le README et dans toutes les aides.
     w=$(workdir_for "pinf" "$SMALLQ/kunai.jsonl.gz")
     PRE="$(PRE_WORK "$w" "$SMALLQ/kunai.jsonl.gz")"
-    run "to_parquet@@fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73@@kunai.jsonl.gz@@--infer-schema 1000" \
+    conv_run "to_parquet@@fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73@@kunai.jsonl.gz@@--infer-schema 1000" \
         "pinf" env_case toparquet "$w" "$SMALLQ/kunai.jsonl.gz" \
         "--infer-schema 1000" "pinf"
     # --output <FILE> : le README documente un nom exact force.
     w=$(workdir_for "pout" "$SMALLQ/kunai.jsonl.gz")
     PRE="$(PRE_WORK "$w" "$SMALLQ/kunai.jsonl.gz")"
-    run "to_parquet@@fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73@@kunai.jsonl.gz@@--output cible.parquet" \
+    conv_run "to_parquet@@fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73@@kunai.jsonl.gz@@--output cible.parquet" \
         "pout" env_case toparquet "$w" "$SMALLQ/kunai.jsonl.gz" \
-        "--output cible.parquet" "pout"
+        "--output cible.parquet" "pout" "" "cible.parquet"
     # --lazy : option de compat announcee par les aides, no-op assume.
     w=$(workdir_for "feiz" "$SMALLQ/kunai.jsonl.gz")
     PRE="$(PRE_WORK "$w" "$SMALLQ/kunai.jsonl.gz")"
-    run "filter_events@@fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73@@kunai.jsonl.gz@@--lazy -e 1,61 -s" \
-        "feiz" env_case filter "$w" "$SMALLQ/kunai.jsonl.gz" "--lazy -e 1,61 -s" "feiz"
+    conv_run "filter_events@@fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73@@kunai.jsonl.gz@@--lazy -e 1,61 -s" \
+        "feiz" env_case filter "$w" "$SMALLQ/kunai.jsonl.gz" "--lazy -e 1,61 -s" \
+        "feiz" "1,61"
     w=$(workdir_for "eaiz" "$SMALLQ/kunai.jsonl.gz")
     run "events_analysis@@fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73@@kunai.jsonl.gz@@--lazy" \
         "eaiz" nu -c "source $REPO/kunai_events_analysis.nu; main $w/kunai.jsonl.gz --lazy | to json --raw"
@@ -643,7 +886,13 @@ PRE=""
 # parquet de cache est regenere a chaque run (le convertisseur n'est pas
 # garantit bit-a-bit stable), son sha n'est donc pas une reference.
 rm -f "$OUT/sigs.tsv"
-for f in "${FILES[@]}"; do
+# On signe TOUT ce qui est sous $SRC, pas seulement `${FILES[@]}` : la
+# pre-conversion ecrit le cache `$SRC/<hash>/kunai.jsonl.parquet` que le
+# repertoire NGS ne contient pas toujours (en --smoke, `fa0defda/` n'a que son
+# .gz). Parcourir le repertoire plutot que la liste evite qu'un fichier lu par
+# un cas se retrouve sans signature.
+mapfile -t A_SIGNER < <(find "$SRC" -type f | sort)
+for f in "${A_SIGNER[@]}"; do
     # Meme ouverture que les outils portes : `polars open` pour un parquet,
     # `polars open -t ndjson --infer-schema N` pour .gz/.jsonl (le type 'gz'
     # n'existe pas : « Unsupported type gz »).
@@ -673,6 +922,11 @@ echo "manifeste: $OUT/gt.json"
 [ $rc -eq 0 ] || exit 1
 
 if [ -n "$WRITE" ]; then
+    if [ -n "$SMOKE" ]; then
+        echo "REFUS: --smoke ne produit pas une verite terrain versionnable" >&2
+        echo "(une source sur trois seulement: la moitie des cas manquerait)." >&2
+        exit 5
+    fi
     dest="$REPO/rust-version/$WRITE"
     if [ -e "$dest" ]; then
         echo "REFUS: $dest existe deja (ne jamais ecraser une verite terrain)." >&2
