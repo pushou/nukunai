@@ -1,0 +1,33 @@
+# REGLES DE CONVERSION — verite terrain du README (nukunai)
+#
+# Une ligne = une AFFIRMATION sur le code porte d'un convertisseur, pour une
+# categorie d'entree. Ce fichier est la SOURCE UNIQUE de ces affirmations : le
+# harnais `gen_readme_gt.sh` y puise les contrats attendus et les motifs, le
+# manifesteur `gen_readme_gt_manifest.py` y puise la liste a recouvrir, et
+# l'auditeur `audit_readme_gt.py` verifie que le manifeste cite bien le sha256
+# de ce fichier. Le modifier change donc la signature d'edition, volontairement.
+#
+# Colonnes, separees par une tabulation :
+#   role   : toparquet | flatten | filter   (le convertisseur exerce)
+#   ext    : extension de l'ENTREE (gz, jsonl, parquet), ou le mot `output`
+#            quand l'option `--output <FILE>` court-circuite la regle de nommage
+#   verdict: `produit` (la regle calcule un nom de parquet) | `RIEN` (le script
+#            refuse et n'ecrit rien) | `PANIQUE` (le script casse avant d'ecrire)
+#   code_porte : ce qui, DANS le script porte, produit ce verdict. Obligatoire
+#            pour RIEN et PANIQUE : un « rien » sans justification n'est pas une
+#            reference, c'est une mesure abandonnee.
+#
+# Une regle declaree et jamais exercee par un cas est une affirmation NON
+# VERIFIEE ; un cas qui exerce une regle absente d'ici est une mesure sans
+# lecture du code porte. Les deux bloquent la generation, dans les deux sens.
+role	ext	verdict	code_porte
+toparquet	gz	produit	kunai_to_parquet.nu `main` + `setFilename` : decompresse le `.gz` puis ecrit `<stem>.parquet` (`kunai.jsonl.parquet`)
+toparquet	jsonl	produit	kunai_to_parquet.nu `main` : lit le ndjson et ecrit `<stem>.parquet` (`kunai.jsonl.parquet` pour `kunai.jsonl`)
+toparquet	parquet	RIEN	kunai_to_parquet.nu `main` refuse une entree deja parquet: `skipping parquet file …`, aucune ecriture
+toparquet	output	produit	kunai_to_parquet.nu accepte `--output <FILE>` : le nom demande remplace la regle de nommage du script
+flatten	jsonl	produit	kunai_to_flatten_parquet.nu `main` + `setFilename` : aplatie et ecrit `<basename>.parquet`, done `kunai.jsonl.parquet` pour une entree `.jsonl`
+flatten	gz	PANIQUE	kunai_to_flatten_parquet.nu `setFilename`: indice `column3` d'un `split column '.'` qui n'en produit que trois pour un nom `.gz` a trois champs (bug 1:1 a reproduire)
+flatten	parquet	RIEN	kunai_to_flatten_parquet.nu `main` refuse une entree deja parquet: `skipping parquet file …`, aucune ecriture
+filter	gz	produit	kunai_filter_events.nu `main` lit le `.gz` directement et enregistre `<stem>_<ids>.parquet` (`kunai.jsonl_1_61.parquet`)
+filter	jsonl	produit	kunai_filter_events.nu `main` lit le ndjson directement et enregistre `<stem>_<ids>.parquet` (`kunai_1_61.parquet`)
+filter	parquet	produit	kunai_filter_events.nu `main` lit le parquet directement et enregistre `<stem>_<ids>.parquet` (`kunai.jsonl_1_61.parquet`)

@@ -492,21 +492,46 @@ annonce_produit() { # <fichiers...> -> premier BASENAME *.parquet rencontre
 #   filter (save_filtered_parquet) : `path parse | get stem` (UNE seule
 #                                    extension retiree) + `_` + ids (virgules ->
 #                                    soulignes) + `.parquet`
+# REGLES DE CONVERSION : la source unique est le fichier VERSIONNE
+# `rust-version/tests/regles_conversion.tsv` (role, ext, verdict, code_porte).
+# Rien n'est codé en dur ici : le harnais, le manifesteur et l'auditeur lisent
+# le MEME fichier, dont le sha256 est consigne dans `_provenance`. Modifier une
+# regle change donc la signature de l'edition, ce qui est voulu : une regle est
+# une affirmation sur le code porte.
+#
+# Partage des roles entre le fichier et le harnais : le fichier dit ce que le
+# script porte DECIDE (`produit` / `RIEN` / `PANIQUE`) et POURQUOI ; le harnais
+# seul sait CALCULER le nom attendu, parce que la formule de nommage depend des
+# arguments de la ligne de commande (`--output`, liste d'evenements).
+# `REPO` est exporte par le harnais : la regle vient du MEME fichier versionne
+# que lit le manifesteur, jamais d'une copie locale au gabarit.
+REGLES_FICHIER="${REGLES_FICHIER:-$REPO/rust-version/tests/regles_conversion.tsv}"
+[ -f "$REGLES_FICHIER" ] || { printf 'GARDE-FOU: fichier de regles de conversion introuvable: %s\n' "$REGLES_FICHIER" >&2; exit 2; }
+regle_champ() { # <role> <ext> <numero de colonne> -> champ, vide si inconnu
+    awk -F'\t' -v r="$1" -v e="$2" -v c="$3" \
+        '!/^#/ && $1==r && $2==e {print $c; exit}' "$REGLES_FICHIER"
+}
+
 contrat_attendu() { # <basename source> <role> [ids] -> RIEN|PANIQUE|noms...
-    local b="$1" role="$2" ids="${3:-}" ext="${1##*.}"
+    local b="$1" role="$2" ids="${3:-}" ext="${1##*.}" verdict
     # --output <FILE> force le nom : la regle du script ne s'applique plus,
-    # c'est le nom demande qui devient attendu.
+    # c'est le nom demande qui devient attendu. La regle lue est alors
+    # `role:output`, pas `role:<ext>` : un cas `--output` ne prouve pas la
+    # regle de nommage par defaut.
     if [ "$role" = toparquet ] && [ -n "${ATTENDU_OUT:-}" ]; then
         printf '%s\n' "$ATTENDU_OUT"; return
     fi
+    verdict=$(regle_champ "$role" "$ext" 3)
+    case "$verdict" in
+        RIEN|PANIQUE) printf '%s\n' "$verdict"; return ;;
+        produit) ;;
+        *) printf 'CONTRAT INCONNU\n'; return ;;
+    esac
+    # Formule de nommage (verdict `produit`) : c'est ce que le script porte
+    # ecrit, verifie ensuite contre les produits MESURES.
     case "$role" in
-        toparquet)
-            [ "$ext" = "parquet" ] && { printf 'RIEN\n'; return; }
-            printf '%s\n' "${b%.gz}.parquet" ;;
-        flatten)
-            [ "$ext" = "parquet" ] && { printf 'RIEN\n'; return; }
-            [ "$ext" = "gz" ] && { printf 'PANIQUE\n'; return; }
-            printf '%s\n' "${b}.parquet" ;;
+        toparquet) printf '%s\n' "${b%.gz}.parquet" ;;
+        flatten)   printf '%s\n' "${b}.parquet" ;;
         filter)
             [ -z "$ids" ] && { printf 'CONTRAT INCONNU\n'; return; }
             printf '%s\n' "${b%.*}_$(printf '%s' "$ids" | tr ',' '_').parquet" ;;
@@ -514,22 +539,12 @@ contrat_attendu() { # <basename source> <role> [ids] -> RIEN|PANIQUE|noms...
     esac
 }
 
-# Un « rien » sans raison est une mesure abandonnee, pas un resultat : chaque
-# contrat RIEN/PANIQUE est justifie par le code porte qu'il reflete.
-raison_contrat() { # <contrat> <role> <ext> -> motif, vide = garde-fou
-    case "$1:$2:$3" in
-        RIEN:toparquet:parquet)
-            printf '%s\n' "kunai_to_parquet.nu \`main\` refuse une entree deja \
-parquet: \`skipping parquet file …\`, aucune ecriture" ;;
-        RIEN:flatten:parquet)
-            printf '%s\n' "kunai_to_flatten_parquet.nu \`main\` refuse une \
-entree deja parquet: \`skipping parquet file …\`, aucune ecriture" ;;
-        PANIQUE:flatten:gz)
-            printf '%s\n' "kunai_to_flatten_parquet.nu \`setFilename\`: indice \
-\`column3\` d'un \`split column '.'\` qui n'en produit que trois pour un nom \
-\`.gz\` a trois champs (bug 1:1 a reproduire)" ;;
-    esac
+# Un « rien » sans raison est une mesure abandonnee, pas un resultat : le motif
+# vient de la colonne `code_porte` du fichier de regles, pas d'un commentaire.
+raison_contrat() { # <role> <ext> -> motif, vide = garde-fou
+    regle_champ "$1" "$2" 4
 }
+
 
 # Mesure : TOUT les parquets presents (pas le premier : deux options peuvent
 # ecrire cote a cote), SAUF la source que le harnais a deposee lui-meme dans le
@@ -587,24 +602,42 @@ emit_produit() { # <workdir> <contrat> ; attendus globaux $ATTENDUS
 mesure_conversion() { # <workdir> <role>
     local w="$1" role="$2" contrat ext
     ext="${SRC##*.}"
+    # Cle de la REGLE exercee. `--output` court-circuite la regle de nommage du
+    # script : la cle devient role:output, pour ne pas faire croire qu'un cas
+    # `--output` exerce la regle par defaut.
+    local cle="$role:$ext"
+    if [ "$role" = toparquet ] && [ -n "${ATTENDU_OUT:-}" ]; then
+        cle="toparquet:output"
+    fi
     contrat=$(contrat_attendu "$(basename "$SRC")" "$role" "${IDS:-}")
     case "$contrat" in
         "CONTRAT INCONNU")
             printf 'GARDE-FOU: role de conversion inconnu: %s\n' "$role" >>"$DIAG"
             return 2 ;;
         RIEN|PANIQUE)
-            RAISON=$(raison_contrat "$contrat" "$role" "$ext")
+            printf '%s\t%s\t%s\n' "$cle" "$contrat" "$(basename "$SRC")" >>"$LOG_REGLES"
+            RAISON=$(raison_contrat "$role" "$ext")
             if [ -z "$RAISON" ]; then
                 printf 'GARDE-FOU: contrat %s sans raison pour %s/%s\n' \
                     "$contrat" "$role" "$(basename "$SRC")" >>"$DIAG"
                 return 2
             fi
             export RAISON; ATTENDUS="" ;;
-        *) ATTENDUS="$contrat" ;;
+        # `*)` en DERNIER : un case bash essaie ses branches DANS L'ORDRE, donc
+        # un `*)` place avant `RIEN|PANIQUE` hameconne les deux contrats et
+        # enregistre un faux `produit` pour une entree refusee. C'est exactement
+        # ce que le controle de couverture a denonce au premier smoke.
+        *)
+            # `produit` plutot que la liste des noms : la regle porte sur
+            # l'EXISTENCE d'un produit, pas sur son nom (le nom est compare
+            # entre contrat et mesure, ailleurs).
+            printf '%s\tproduit\t%s\n' "$cle" "$(basename "$SRC")" >>"$LOG_REGLES"
+            ATTENDUS="$contrat" ;;
     esac
     export ATTENDUS
     emit_produit "$w" "$contrat"
 }
+
 LIB
 
 # filter_events : lit gz/jsonl/parquet DIRECTEMENT (pas de conversion), puis
@@ -642,6 +675,86 @@ mesure_conversion "$WORK" flatten || exit 3
 exit "$rc"
 TPL
 
+# Controle de couverture des REGLES DE CONTRAT, dans les DEUX sens.
+#
+# Une regle de contrat est une AFFIRMATION sur le script porte : « une entree
+# deja parquet est refusee », « un .gz fait paniquer setFilename ». Ecrite et
+# jamais exercee par un cas, l'affirmation reste NON VERIFIEE : le contrat RIEN
+# de `flatten` etait declare depuis le debut sans qu'aucun cas ne le prenne, et
+# l'edition passait quand meme. Inversement, des cas qui exercent une regle
+# nulle part affirmee sont une mesure sans lecture du code porte. Les deux sont
+# des fautes, comptees ici au lieu d'etre laissees a l'interpretation.
+#
+# Cle d'une regle : <role>:<extension de l'entree>, `toparquet:output` quand
+# `--output` court-circuite la regle de nommage. Valeur : `produit` (la regle
+# calcule un nom de parquet), `RIEN` ou `PANIQUE` (elle en declare l'absence).
+# `log_regles.txt` (ce qui a ete exerce) et `log_regles_attendues.txt` (ce qui
+# est affirme) restent sous $OUT pour qu'on relise l'audit sans rerelire le
+# harnais.
+# Liste des regles AFFIRMEES, derivee DU FICHIER versionne : ni le harnais ni
+# le manifesteur n'en gardent une copie. `LOG_REGLES` est passe aux gabarits,
+# qui y consignent ce qu'ils ont reellement exerce.
+REGLES_FICHIER="$REPO/rust-version/tests/regles_conversion.tsv"
+REGLES_DECLAREES=$(awk -F'\t' '!/^#/ && $1!="role" && NF>=3 {printf "%s:%s=%s ", $1,$2,$3}' "$REGLES_FICHIER")
+LOG_REGLES="$OUT/log_regles.txt"
+controle_regles() {
+    local r cle attendu vu faute=0
+    : >"$OUT/log_regles_attendues.txt"
+    # `REGLES_DECLAREES` vient du fichier de regles sous la forme
+    # `role:ext=verdict` ; le journal d'audit veut DEUX champs tabules.
+    # `${r/=/\t}` ne rendrait qu'un `t` litteral : le `\t` n'est pas interprete
+    # dans un patron de substitution, c'est printf qui l'imprime.
+    for r in ${REGLES_DECLAREES}; do
+        printf '%s\t%s\n' "${r%%=*}" "${r##*=}" >>"$OUT/log_regles_attendues.txt"
+    done
+    # 1) toute regle AFFIRMEE doit etre EXERCEE, et l'exercice doit la confirmer
+    # DEUX champs tabules : `IFS='='` laisserait toute la ligne dans `cle` et
+    # `attendu` vide, done une comparaison de champs impossible.
+    while IFS=$'\t' read -r cle attendu; do
+        [ -n "$cle" ] || continue
+        vu=$(awk -F'\t' -v k="$cle" -v a="$attendu" '$1==k && $2!=a {c++} END {print c+0}' "$LOG_REGLES")
+        if [ "$vu" -gt 0 ]; then
+            printf 'ERREUR: la regle declaree %s=%s est contredite par %s cas mesure(s)\n' \
+                "$cle" "$attendu" "$vu" >>"$OUT/log_diag.txt"; faute=1
+        fi
+        if ! awk -F'\t' -v k="$cle" '$1==k {f=1; exit} END {exit !f}' "$LOG_REGLES"; then
+            # --smoke ne LIT qu'UNE source sur trois : il ne peut donc pas
+            # exercer les regles des deux autres formats. Ce n'est pas une
+            # faute, c'est le perimetre assume du mode. Le harnais le DIT, et
+            # `gen_readme_gt_manifest.py` recoit le drapeau pour ne pas exiger
+            # la couverture complete d'une edition de toute facon non versionnable
+            # (--write refuse --smoke). En run complet, c'est une faute.
+            if [ -n "$SMOKE" ]; then
+                printf 'AVERTISSEMENT (--smoke): regle %s=%s non exercee ici \
+(perimetre reduit, pas une edition versionnable)\n' "$cle" "$attendu" \
+                    >>"$OUT/log_diag.txt"
+                continue
+            fi
+            printf "ERREUR: la regle declaree %s=%s n'est exercee par AUCUN cas: " \
+                "$cle" "$attendu" >>"$OUT/log_diag.txt"
+            printf 'affirmation sur le code porte jamais verifiee\n' >>"$OUT/log_diag.txt"
+            faute=1
+        fi
+    done <"$OUT/log_regles_attendues.txt"
+    # 2) toute regle EXERCEE doit etre AFFIRMEE
+    while IFS= read -r ligne; do
+        # `log_regles.txt` a TROIS champs tabules : `<role>:<ext>`,
+        # `<verdict>`, `<basename de la source>`. L'`awk` ci-dessous ne garde
+        # que le premier, donc `$ligne` EST la cle. En `IFS='='` on aurait
+        # compare `flatten:gz=PANIQUE` a une regle `flatten:gz` : toute regle
+        # exercee aurait ete declaree non declaree.
+        cle="$ligne"
+        if ! awk -F'\t' -v k="$cle" '$1==k {f=1; exit} END {exit !f}' \
+                "$OUT/log_regles_attendues.txt"; then
+            printf 'ERREUR: des cas exercent une regle non declaree: %s ' "$cle" >>"$OUT/log_diag.txt"
+            printf '(mesure sans lecture du code porte)\n' >>"$OUT/log_diag.txt"; faute=1
+        fi
+    done < <(awk -F'\t' '{print $1}' "$LOG_REGLES" | sort -u)
+    [ "$faute" = 0 ] || return 1
+    echo "regles de contrat: $(wc -l <"$OUT/log_regles_attendues.txt") affirmees, \
+$(awk -F'\t' '{print $1}' "$LOG_REGLES" | sort -u | wc -l) exercees, toutes recoupees"
+}
+
 workdir_for() { # $1 = slug unique -> workdir contenant une copie de la source
     local w="$OUT/work/$1"
     rm -rf "$w"; mkdir -p "$w"; cp "$2" "$w/"
@@ -661,7 +774,7 @@ env_case() { # <template> <workdir> <source> <opts> <raw>
     # diagnostic du harnais va dans $DIAG : il ne doit jamais souiller la
     # stdout/stderr du cas, qui doivent rester vides par construction.
     LIB="$OUT/tpl/lib.sh" REPO="$REPO" WORK="$2" SRC="$3" OPTS="$4" \
-    ANN="$OUT/raw/$5.msg" DIAG="$OUT/log_diag.txt" \
+    ANN="$OUT/raw/$5.msg" DIAG="$OUT/log_diag.txt" LOG_REGLES="$LOG_REGLES" \
     IDS="${6:-}" ATTENDU_OUT="${7:-}" \
     bash "$OUT/tpl/$1.sh"
 }
@@ -790,6 +903,20 @@ for f in "${FILES[@]}"; do
     conv_run "to_flatten_parquet@@$d@@$b" "t$i" env_case flatten "$w" "$f" "" "t$i"
 done
 PRE=""
+
+# Entree DEJA parquet : `kunai_to_flatten_parquet.nu` la refuse, comme
+# `to_parquet`. La regle `RIEN:flatten:parquet` etait ECRITE dans
+# `contrat_attendu` sans jamais etre EXECUTEE : une regle de contrat que aucun
+# cas n'exerce est une affirmation non verifiee, et l'auditeur de promotion
+# (audit_readme_gt.py) ne peut rien controler sur un chemin jamais pris.
+if [ -f "$SMALL" ]; then
+    PQ="$SRC/fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73/kunai.jsonl.parquet"
+    w=$(workdir_for "tfpq" "$PQ")
+    PRE="$(PRE_WORK "$w" "$PQ")"
+    conv_run "to_flatten_parquet@@fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73@@kunai.jsonl.parquet" \
+        "tfpq" env_case flatten "$w" "$PQ" "" "tfpq"
+    PRE=""
+fi
 
 # --- kunai_print_events_table.nu : table officielle id -> nom --------------
 run "events_table@@kunai config --list-events" "tab" \
@@ -972,14 +1099,26 @@ for f in "${A_SIGNER[@]}"; do
     printf '%s\t%s\n' "${f#$SRC/}" "$sig" >>"$OUT/sigs.tsv"
 done
 
+# La couverture des regles de contrat est verifiee AVANT de manifester : une
+# regle affirmee mais jamais exercee, ou exercee sans etre affirmee, rend
+# l'edition non auditable. Le manifesteur refait le controle de son cote a partir
+# de la cle <role>:<ext> de chaque commande : le blocage ne depend donc pas d'un
+# seul fichier de trace que le harnais pourrait mal remplir.
+controle_regles || { echo "ERREUR: couverture des regles de contrat insuffisante (voir $OUT/log_diag.txt)" >&2; exit 6; }
+
 # Le depot est passe explicitement : quand --out designe un repertoire hors
 # depot, le manifesteur ne peut pas le deviner en remontant depuis $OUT, et il
 # lui faut le registre, `git rev-parse HEAD` et les sha256 des outils portes.
 # `${PREV:+...}` non protège ferait éclater un chemin à espaces : un tableau.
 PREVARR=()
 [ -n "$PREV" ] && PREVARR=(--prev "$PREV")
+# --smoke ne lit qu'UNE source sur trois : il ne peut pas exercer les regles des
+# autres formats. Le drapeau le DECLINE explicitement aupres du manifesteur, qui
+# le consigne dans `_regles.regles_conversion.non_exercees`. Un run complet ne
+# l'utilise jamais : chez lui, une regle non exercee est une faute bloquante.
 GT_REPO="$REPO" python3 "$REPO/rust-version/tests/gen_readme_gt_manifest.py" "$OUT" \
-    "${PREVARR[@]}" "${NOUVELLEARR[@]}"
+    "${PREVARR[@]}" "${NOUVELLEARR[@]}" \
+    ${SMOKE:+--perimetre-reduit}
 rc=$?
 echo "manifeste: $OUT/gt.json"
 [ $rc -eq 0 ] || exit 1

@@ -361,6 +361,75 @@ def text_entry(raw, out, neu):
     return e, None
 
 
+REGLES_CHEMIN = "rust-version/tests/regles_conversion.tsv"
+
+
+def lire_regles(repo):
+    """Les REGLES DE CONVERSION, lues dans le fichier versionne.
+
+    Une regle est une AFFIRMATION sur le code porte (« une entree deja parquet
+    est refusee », « un .gz fait paniquer setFilename »). Le harnais, ce
+    manifesteur et l'auditeur lisent le MEME fichier : personne n'en garde une
+    copie, donc personne ne peut en falsifier une seule ligne sans changer le
+    sha256 consigne dans `_provenance`.
+
+    Retourne ({role:ext: verdict, code_porte}, [(role, ext), ...]) ou
+    (None, message_d_erreur).
+    """
+    chemin = os.path.join(repo, REGLES_CHEMIN)
+    if not os.path.exists(chemin):
+        return None, ("fichier de regles de conversion introuvable: %s" % REGLES_CHEMIN)
+    regles, ordre = {}, []
+    for ln, ligne in enumerate(open(chemin, encoding="utf-8"), 1):
+        if ligne.startswith("#") or not ligne.strip():
+            continue
+        f = ligne.rstrip("\n").split("\t")
+        if f[0] == "role":
+            continue
+        if len(f) < 3:
+            return None, ("%s:%d: ligne de regle incomplete (%d colonnes)"
+                          % (REGLES_CHEMIN, ln, len(f)))
+        role, ext, verdict = f[0], f[1], f[2]
+        code_porte = f[3] if len(f) > 3 else ""
+        if verdict not in ("produit", "RIEN", "PANIQUE"):
+            return None, ("%s:%d: verdict inconnu %r (attendu produit|RIEN|PANIQUE)"
+                          % (REGLES_CHEMIN, ln, verdict))
+        if verdict in ("RIEN", "PANIQUE") and not code_porte.strip():
+            return None, ("%s:%d: verdict %s sans code_porte : un « rien » sans "
+                          "justification n'est pas une reference"
+                          % (REGLES_CHEMIN, ln, verdict))
+        cle = role + ":" + ext
+        if cle in regles:
+            return None, ("%s:%d: regle %s declaree deux fois" % (REGLES_CHEMIN, ln, cle))
+        regles[cle] = {"verdict": verdict, "code_porte": code_porte}
+        ordre.append((role, ext))
+    if not regles:
+        return None, ("aucune regle de conversion dans %s" % REGLES_CHEMIN)
+    return regles, ordre
+
+
+def cle_regle(key):
+    """Cle de regle (<role>:<ext>) d'un cas de conversion, DEDUITE de sa cle.
+
+    Une cle de cas est `<script>@@<sha source>@@<basename>@@<options>` : le
+    manifesteur peut donc recontrole la couverture SANS faire confiance au
+    journal que le harnais s'est ecrit a lui-meme. Les roles `query`/`aide`/
+    `erreur` ne sont pas des conversions et n'ont pas de cle.
+    """
+    ROLE_SCRIPT = {"to_parquet": "toparquet", "to_flatten_parquet": "flatten",
+                   "filter_events": "filter"}
+    f = key.split("@@")
+    if len(f) < 3 or f[0] not in ROLE_SCRIPT:
+        return None
+    role, basename, opts = ROLE_SCRIPT[f[0]], f[2], (f[3] if len(f) > 3 else "")
+    ext = basename.rsplit(".", 1)[-1] if "." in basename else basename
+    # `--output <FILE>` court-circuite la regle de nommage du script : ce cas
+    # ne prouve PAS la regle par defaut, il prouve la regle `output`.
+    if role == "toparquet" and "--output" in opts:
+        return role + ":output"
+    return role + ":" + ext
+
+
 def conversion_entry(raw, key, out, neu):
     """Cas de CONVERSION : le convertisseur rend des MESSAGES, sa valeur est le
     FICHIER qu'il ecrit.
@@ -678,6 +747,13 @@ def provenance(out, repo, neu):
                              "sha256": shafile(os.path.join(
                                  repo, "rust-version/tests",
                                  "readme_gt_sources.tsv"))},
+        # Les REGLES DE CONVERSION sont versionnees et signees : « une entree
+        # deja parquet est refusee », « un .gz fait paniquer setFilename » sont
+        # des affirmations sur le code porte. Sans leur sha256, on ne peut pas
+        # savoir quelle lecture du code a produit une edition.
+        "regles_conversion": {"chemin": REGLES_CHEMIN,
+                              "sha256": shafile(os.path.join(
+                                  repo, REGLES_CHEMIN))},
         "note": ("la sortie du plugin polars depend de SA version: sans ces "
                  "octets, un chiffre de la GT est ininterpretable"),
     }
@@ -783,6 +859,12 @@ def main():
                     help="assumer d'ouvrir une chaine d'editions (aucune "
                          "devanciere): sans ce drapeau, l'absence de --prev est "
                          "une erreur")
+    ap.add_argument("--perimetre-reduit", action="store_true",
+                    help="le harnais ne lit qu'un SOUS-ENSEMBLE des sources "
+                    "(--smoke): des regles de conversion ne peuvent pas etre "
+                    "exercees. Le drapeau le DECLINE, comme --nouvelle-chaine "
+                    "decline l'absence de devanciere. Une edition complete ne "
+                    "peut pas s'en prevaloir: --write refuse --smoke.")
     a = ap.parse_args()
     out = a.out
     repo = os.path.abspath(os.path.join(out, "..", "..", ".."))
@@ -792,6 +874,16 @@ def main():
     neu = Neutral(out, repo)
     read, read_bytes = reader(out)
     manifest, errs = {}, []
+    # REGLES DE CONVERSION, lues dans le fichier versionne. Le manifesteur
+    # refait le controle de couverture A L'ENVERS du harnais : il deduit la cle
+    # <role>:<ext> de chaque cas depuis sa CLE, pas depuis le journal que le
+    # harnais s'est ecrit a lui-meme. Un harnais qui ment sur ce qu'il a exerce
+    # ne suffit pas a se blanchir.
+    regles, regles_ordre = lire_regles(repo)
+    if regles is None:
+        print("ERREUR: " + regles_ordre, file=sys.stderr)
+        return 2
+    exercees, regles_non_exercees = {}, []
 
     for line in open(os.path.join(out, "cases.tsv"), encoding="utf-8"):
         f = line.rstrip("\n").split("\t")
@@ -817,6 +909,22 @@ def main():
             if e is None:
                 errs.append((key, why))
                 continue
+            cle = cle_regle(key)
+            if cle is None:
+                errs.append((key, "cas de conversion sans role de convertisseur "
+                                  "reconnu: la regle exercee est indeterminate"))
+                continue
+            if cle not in regles:
+                errs.append((key, "le cas exerce une regle NULLE PART AFFIRMEE: "
+                                  "%s (mesure sans lecture du code porte)" % cle))
+                continue
+            if regles[cle]["verdict"] != "produit" and \
+                    e.get("contrat") != regles[cle]["verdict"]:
+                errs.append((key, "contrat mesure (%s) != regle declaree (%s) "
+                                  "pour %s" % (e.get("contrat"),
+                                               regles[cle]["verdict"], cle)))
+                continue
+            exercees.setdefault(cle, []).append(key)
             manifest[key] = e
             continue
 
@@ -983,6 +1091,36 @@ def main():
                        "annexes; les octets du parquet sont un temoin, pas le "
                        "contrat"),
     }
+
+    # Une regle AFFIRMEE et jamais EXERCEE est une affirmation sur le code porte
+    # qui n'a jamais ete verifiee : elle n'a rien d'une reference. Le contrat
+    # RIEN de `flatten` (entree deja parquet) etait declare depuis le debut sans
+    # qu'aucun cas ne le prenne, et l'edition passait.
+    # Cette boucle tourne AVANT la construction de `_regles` (ci-dessous) qui en
+    # publie le resultat. L'ordre est une correction : placee apres, elle
+    # publiait `non_exercees: []` alors que 4 regles etaient non exercees, et
+    # l'autodeclaration du manifeste etait fausse a l'ecriture.
+    for cle in sorted(regles):
+        if cle not in exercees:
+            msg = ("regle declaree (%s) n'exercee par AUCUN cas: "
+                   "affirmation sur le code porte jamais verifiee"
+                   % regles[cle]["verdict"])
+            if a.perimetre_reduit:
+                regles_non_exercees.append(cle + "=" + regles[cle]["verdict"])
+            else:
+                errs.append(("regles:" + cle, msg))
+
+    # La liste des regles AFFIRMEES et le sha256 du fichier qui les porte sont
+    # dans le manifeste : un lecteur peut refaire le controle de couverture sans
+    # le harnais ni ses journaux. Une edition complete doit avoir `affirmees` et
+    # `exercees` de meme contenu ; `non_exercees` non vide designe une edition au
+    # perimetre reduit (smoke), donc NON versionnable : consigne, pas masque.
+    manifest["_regles"]["regles_conversion"] = {
+        "fichier": REGLES_CHEMIN,
+        "sha256": shafile(os.path.join(repo, REGLES_CHEMIN)),
+        "affirmees": sorted(regles.keys()),
+        "exercees": sorted(exercees.keys()),
+        "non_exercees": sorted(regles_non_exercees)}
 
     # FUITES : on balaie le manifeste ENTIER avant de l'ecrire.
     # Un chemin n'est une fuite que s'il nomme LE LIEU DE LA CAPTURE (voir
