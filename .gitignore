@@ -16,3 +16,14 @@ rust-version/target/
 sessions/
 themes/
 ./kunai_tpot
+
+# Fixture genereee des DataFrames de detection Python (tests/gen_py_rows.py)
+rust-version/tests/py_rows/
+
+# MIROIR CONTRACTUEL des sources de la verite terrain README. `*.gz` est ignore
+# plus haut (donnees volumineuses), mais ce fichier-la est la preuve d'une
+# source trop lourde pour git : sans blob git, son sha256 ne prouve rien et il
+# peut etre remplace sans trace. Des lors il DOIT etre versionne. L'exclusion
+# est ecrite ici au lieu d'un `git add -f` silencieux, pour que la regle survive
+# a un `git clean` et a un nouveau clonage.
+!rust-version/tests/readme_gt_sources/**/*.gz

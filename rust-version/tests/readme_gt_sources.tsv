@@ -1,0 +1,33 @@
+# Registre des SOURCES contractuelles de la verite terrain README.
+#
+# Une source est un fichier que les outils portés LISENT. Son sha256 est un
+# CONTRAT : si les octets changent, toute la verite terrain est invalide et le
+# harness doit refuser de generer. Le manifeste `gt.json` recopie ces sha256
+# dans `_sources` et les REVERIFIE sur disque au moment de l'ecriture : un
+# manifeste produit sur des octets differents du contrat ne doit jamais exister.
+#
+# Colonnes (separees par des tabulations) :
+#   sha256          sha256 des octets bruts de la source, telle que lue dans le depot
+#   size            taille en octets de la source
+#   depot           chemin de la source dans le depot (peut etre ignore par git)
+#   git_blob        sha1 du blob git de cette source, ou `-` si la source n'est
+#                   PAS versionnee (voir miroir)
+#   miroir_gz       chemin, dans le depot, d'un .gz dont la decompaction rend
+#                   EXACTEMENT ces octets ; `-` si la source est deja versionnee.
+#                   C'est ce qui rend verifiable une source trop lourde pour
+#                   git sans renoncer au contrat.
+#   miroir_sha256   sha256 des octets du miroir lui-meme (pas decompresse), ou `-`
+#   miroir_blob     sha1 du blob git du miroir, ou `-` si le miroir n'est pas
+#                   versionne. Un miroir non versionne et non hache ne prouve
+#                   rien : il peut etre remplace.
+#
+# Le harness (tests/gen_readme_gt.sh) verifie, AVANT de capturer le premier cas :
+#   1. la source du depot a le sha256 et la taille de cette ligne ;
+#   2. si git_blob != `-` : `git ls-tree HEAD` annonce ce blob pour ce chemin ;
+#   3. si miroir_gz != `-` : le miroir a le sha256 et le blob declares, et sa
+#      decompaction a le sha256 contractuel de la source.
+# Tout ecart = ARRET. On ne construit jamais une verite terrain sur des octets
+# qu'on ne peut pas nommer.
+ceb2e58b225fe6bd586fae070c1e591832a65263011460e627419e0de02cd7b1	949940	logs/ngsoti/15e67237cfda7a9b6cd6d27af76b315c79ad65daeec127f84128904b8c7757dd/kunai.jsonl.gz	b1e3bdc09c519f09a5972cb4f6745ba4be0d94fa	-	-	-
+ba4c4b70ac5ee2f4c7f2025e77f7d4ebfda6a28402765e7f0b332583d10b7aba	24469293	logs/ngsoti/22e4a57ac560ebe1eff8957906589f4dd5934ee555ebcc0f7ba613b07fad2c13/kunai.jsonl	-	rust-version/tests/readme_gt_sources/22e4a57ac560ebe1eff8957906589f4dd5934ee555ebcc0f7ba613b07fad2c13/kunai.jsonl.gz	0af694818e872a0b5eb0bc7a46479aff23007365582cba3d3af605cefb6b49e5	41c3d533aa32ea79591be34aa2049eb70cfd0609
+0dbcc38ccfde2cac409b366e201a68a5475e89f56b5931e1205427aaafa8ee62	79910	logs/ngsoti/fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73/kunai.jsonl.gz	a984239f04c20bceb6c10b84cef7ffff0ae6f65a	-	-	-
