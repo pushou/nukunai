@@ -24,6 +24,15 @@ entre les deux est une mesure, pas une supposition :
         exige par la preuve, mais cite un « premier message mesure » que le
         binaire n'a jamais emis.
 
+  C. le CONTRAT est intact, c'est l'OBJET MESURE qui est corrompu :
+     8. le binaire est remplace par une copie a laquelle un octet a ete ajoute.
+        Le TSV n'est pas touche : il continue d'affirmer la provenance
+        `binaire <sha256>` de l'original. Un verificateur creux verifierait la
+        coherence interne du TSV et passerait ; celui-ci doit refuser, sinon
+        n'importe quel binaire pourrait se reclamer du contrat. C'est LA
+        garde de la reproduction : sans elle, « le contrat est valide » ne dit
+        rien de ce qui a produit les chiffres.
+
 Le mode sans --rejouer rend donc exit 0 sur 6 et 7 : c'est une limite mesuree
 du mode statique, pas une victoire du contrat. Sans --rejouer, ces deux
 injections sont signalees NON TESTEES (le script ne pretend pas les avoir
@@ -36,6 +45,7 @@ sort en echec : la preuve de contradiction est inoperante.
 Usage : python3 rust-version/tests/test_verificateur_contredit.py [--rejouer]
 """
 
+import hashlib
 import re
 import subprocess
 import sys
@@ -45,6 +55,12 @@ from pathlib import Path
 ICI = Path(__file__).resolve().parent
 CONTRAT = ICI / "parite_rust_nu.tsv"
 VERIF = ICI / "check_parite_rust_nu.py"
+# le binaire dont le contrat temoigne (le meme que celui du verify par defaut)
+BIN = ICI.parent / "target" / "release" / "nukunai_rust"
+
+
+def fsha(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
 
 # colonnes du contrat (le contrat est relu, pas suppose)
 COL = {"script": 0, "role": 1, "inv": 2, "opt": 3, "statut": 4,
@@ -146,6 +162,28 @@ def injecter_message_invente(line):
     return line
 
 
+# --- famille C : contrat intact, objet mesure corrompu --------------------
+
+def binaire_corrompu():
+    """Copie le binaire consigne et lui ajoute un octet en fin de fichier.
+
+    Le contrat, lui, reste celui genere pour l'original : c'est la situation
+    d'un `cargo build` qui a produit autre chose que ce dont le contrat
+    temoigne (rebuild, outil different, source modifiee apres generation)."""
+    src = BIN
+    dst = Path(tempfile.mkdtemp(prefix="binaire_corrompu_")) / "nukunai_rust"
+    dst.write_bytes(src.read_bytes() + b"\x00")
+    dst.chmod(0o755)
+    return dst
+
+
+def lancer_binaire(binp, rejouer=False):
+    cmd = [sys.executable, str(VERIF), str(binp)]
+    if rejouer:
+        cmd.append("--rejouer")
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+
+
 def main():
     rejouer = "--rejouer" in sys.argv[1:]
     essais = [
@@ -192,14 +230,43 @@ def main():
     if echecs:
         print(f"ECHEC : {echecs} probleme(s) de preuve de contradiction.")
         return 1
+
+    # --- famille C : le contrat est intact, l'objet mesure est corrompu ----
+    if not BIN.exists():
+        print(f"injection « binaire corrompu » : ECHEC DE L'INJECTION, "
+              f"binaire de reference absent ({BIN})")
+        return 1
+    avant = fsha(BIN)
+    corrompu = binaire_corrompu()
+    p = lancer_binaire(corrompu, rejouer=False)
+    vu = (p.returncode != 0) and ("ECHEC" in p.stdout) and ("provenance" in p.stdout)
+    print(f"injection « binaire corrompu » (contrat intact) : retour "
+          f"{p.returncode}, verdict = {'CONTREDIT' if vu else 'PAS VUE'}")
+    if not vu:
+        print("  stdout du verificateur :")
+        print("  " + p.stdout.replace("\n", "\n  "))
+        print("  stderr : " + p.stderr[:300])
+        print("ECHEC : le verificateur accepte un binaire qui ne correspond "
+              "pas au sha256 consigne. La reproduction n'est pas gardee : "
+              "n'importe quel executable pourrait se reclamer du contrat.")
+        return 1
+    # garde de l'injection elle-meme : le contrat n'a pas bouge, seul l'objet
+    if fsha(BIN) != avant:
+        print("ECHEC : l'injection a modifie le binaire de reference.")
+        return 1
+
     if not rejouer:
-        print(f"OK : {vues} corruptions sont contredites en lecture statique "
-              f"(exit 1, « ECHEC ») ; {non_testees} corruptions mesurees ne "
-              f"peuvent pas etre vues sans --rejouer et ne sont pas revendiquees.")
+        print(f"OK : {vues} corruptions du CONTRAT sont contredites en lecture "
+              f"statique (exit 1, « ECHEC ») ; {non_testees} corruptions "
+              f"mesurees ne peuvent pas etre vues sans --rejouer et ne sont "
+              f"pas revendiquees ; 1 corruption de l'OBJET MESURE (binaire) "
+              f"est contredite contrat intact.")
         return 0
     print(f"OK : les {len(essais)} corruptions injectees sont contredites, y "
           f"compris les {somme_rejouer} que seul le mode --rejouer voit. "
-          f"Le verificateur peut contredire le generateur sur les faits mesures.")
+          f"Plus 1 corruption de l'objet mesure (binaire remplace, contrat "
+          f"intact). Le verificateur peut contredire le generateur sur les "
+          f"faits mesures, et refuse un objet qui ne les a pas produits.")
     return 0
 
 
