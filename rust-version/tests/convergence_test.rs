@@ -33,20 +33,36 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// Chemin d'une source à partir de sa clé de référence :
-/// - `events.log` -> `events.log.parquet`
-/// - `eventsreg`  -> `logs/eventsreg.log.parquet`
-/// - préfixe de hash -> `logs/ngsoti/<hash>/kunai.jsonl.parquet`
+/// Ce qui est versionne n'est PAS le `.parquet` : `.gitignore` exclut `logs/` et
+/// `*.parquet` (donnees volumineuses). Les seules sources suivies par git sont les
+/// `logs/ngsoti/<hash>/kunai.jsonl.gz`. Le `.parquet` n'est qu'un CACHE de
+/// conversion, regenerable depuis le `.gz` (`kunai_to_parquet.nu`, ou
+/// `nukunai_rust to-parquet`), et il disparait donc sur un clone propre.
+///
+/// Un clone propre donnait donc un faux rouge : `convergence_bruit_sources_ntp`
+/// trouvait 0 source sur 3 et rougissait sur son garde-fou `done == 3`, alors que
+/// le portage est correct. `source_path` accepte desormais les deux etats, dans
+/// cet ordre :
+///   1. le `.parquet` s'il est deja la (rapide, deja aplati) ;
+///   2. le `.gz` / `.jsonl` suivi par git, que `load_base` sait lire en lazy
+///      (gzip detecte, puis unnest `data`/`info`) : c'est LA verite terrain
+///      reproduisible depuis un clone neuf.
+/// Mesure : avec le seul repli `.gz`, les compteurs de `convergence_bruit_sources_ntp`
+/// egalent exactement les references Python `noise_refs.json` (3 sources sur 3).
+///
+/// Chemin d'une source a partir de sa cle de reference :
+/// - `events.log` -> `events.log.parquet` (cache) ou `events.log` (ndjson brut)
+/// - `eventsreg`  -> `logs/eventsreg.log.parquet` ou `logs/eventsreg.log`
+/// - prefixe de hash -> `logs/ngsoti/<hash>/kunai.jsonl.parquet` ou `.jsonl.gz`
 fn source_path(root: &Path, key: &str) -> Option<PathBuf> {
     match key {
         "events.log" => {
-            let p = root.join("events.log.parquet");
-            p.exists().then_some(p)
+            premier_existant(&[root.join("events.log.parquet"), root.join("events.log")])
         }
-        "eventsreg" => {
-            let p = root.join("logs/eventsreg.log.parquet");
-            p.exists().then_some(p)
-        }
+        "eventsreg" => premier_existant(&[
+            root.join("logs/eventsreg.log.parquet"),
+            root.join("logs/eventsreg.log"),
+        ]),
         prefix => {
             let dir = root.join("logs/ngsoti");
             let Ok(rd) = std::fs::read_dir(&dir) else {
@@ -55,15 +71,25 @@ fn source_path(root: &Path, key: &str) -> Option<PathBuf> {
             for entry in rd.flatten() {
                 let name = entry.file_name().to_string_lossy().to_string();
                 if name.starts_with(prefix) {
-                    let p = entry.path().join("kunai.jsonl.parquet");
-                    if p.exists() {
-                        return Some(p);
+                    let found = premier_existant(&[
+                        entry.path().join("kunai.jsonl.parquet"),
+                        entry.path().join("kunai.jsonl.gz"),
+                        entry.path().join("kunai.jsonl"),
+                    ]);
+                    if found.is_some() {
+                        return found;
                     }
                 }
             }
             None
         }
     }
+}
+
+/// Premier chemin existant dans l'ordre donne (le cache `.parquet` a la priorite,
+/// la source suivie `gz`/`jsonl` sert d'amorcage sur un clone propre).
+fn premier_existant(candidats: &[PathBuf]) -> Option<PathBuf> {
+    candidats.iter().find(|p| p.exists()).cloned()
 }
 
 /// Compteurs Rust d'une source : famille -> nombre de lignes détectées.

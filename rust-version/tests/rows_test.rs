@@ -42,21 +42,25 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// Chemin d'une source a partir de sa cle (MIME resolution que
-/// `convergence_test.rs::source_path`) :
-/// - `events.log` -> `events.log.parquet`
-/// - `eventsreg`  -> `logs/eventsreg.log.parquet`
-/// - prefixe de hash -> `logs/ngsoti/<hash>/kunai.jsonl.parquet`
+/// Chemin d'une source a partir de sa cle, par la MEME resolution que
+/// `convergence_test.rs::source_path` : le `.parquet` est un CACHE exclu par
+/// `.gitignore` (`logs/`, `*.parquet`), donc absent d'un clone propre. Sans repli
+/// sur la source suivie `kunai.jsonl.gz`, `fidelity_rows` compterait 0 source et
+/// rougirait sur un clone neuf alors que le portage est correct.
+///
+/// Chemin d'une source a partir de sa cle de reference :
+/// - `events.log` -> `events.log.parquet` (cache) ou `events.log` (ndjson brut)
+/// - `eventsreg`  -> `logs/eventsreg.log.parquet` ou `logs/eventsreg.log`
+/// - prefixe de hash -> `logs/ngsoti/<hash>/kunai.jsonl.parquet` ou `.jsonl.gz`
 fn source_path(root: &Path, key: &str) -> Option<PathBuf> {
     match key {
         "events.log" => {
-            let p = root.join("events.log.parquet");
-            p.exists().then_some(p)
+            premier_existant(&[root.join("events.log.parquet"), root.join("events.log")])
         }
-        "eventsreg" => {
-            let p = root.join("logs/eventsreg.log.parquet");
-            p.exists().then_some(p)
-        }
+        "eventsreg" => premier_existant(&[
+            root.join("logs/eventsreg.log.parquet"),
+            root.join("logs/eventsreg.log"),
+        ]),
         prefix => {
             let dir = root.join("logs/ngsoti");
             let Ok(rd) = std::fs::read_dir(&dir) else {
@@ -65,15 +69,25 @@ fn source_path(root: &Path, key: &str) -> Option<PathBuf> {
             for entry in rd.flatten() {
                 let name = entry.file_name().to_string_lossy().to_string();
                 if name.starts_with(prefix) {
-                    let p = entry.path().join("kunai.jsonl.parquet");
-                    if p.exists() {
-                        return Some(p);
+                    let found = premier_existant(&[
+                        entry.path().join("kunai.jsonl.parquet"),
+                        entry.path().join("kunai.jsonl.gz"),
+                        entry.path().join("kunai.jsonl"),
+                    ]);
+                    if found.is_some() {
+                        return found;
                     }
                 }
             }
             None
         }
     }
+}
+
+/// Premier chemin existant dans l'ordre donne (cache `.parquet` d'abord, puis la
+/// source suivie `gz`/`jsonl`, seule reproduisible depuis un clone neuf).
+fn premier_existant(candidats: &[PathBuf]) -> Option<PathBuf> {
+    candidats.iter().find(|p| p.exists()).cloned()
 }
 
 /// Dtypes Rust en chaine lisible : mapping vers le nom Python pour que la
