@@ -37,6 +37,15 @@
 #   iocs             consolidated IOC view (network/ports/dns/files/exec) (--public)
 #
 # NB: nushell/polars conventions and pitfalls documented in MEMORIES.md:
+#  - VERSION CHECK: `nu` and the `polars` plugin must have the SAME minor version.
+#    A stale registry (plugin 0.112.1 under nu 0.117.0) breaks every
+#    `polars group-by ... | polars agg` with the cryptic error
+#    "only polars_dataframe and polars_lazyframe input data is supported
+#     / input type: polars_group_by". Fix (no rebuild needed):
+#      nu -c "plugin list | select name version"      # diagnostic
+#      nu -c "plugin add /usr/libexec/nushell/nu_plugin_polars"   # re-register
+#    Affected queries: network, dst-ports, file-renames, mmap-execs,
+#    prctl-options, bpf-progs (the `group-by`+`agg` ones; `value-counts` are fine).
 #  - polars `or`/`and` Exprs are wrapped in parentheses, never `polars or`;
 #  - Int128 columns (error_code...) are NEVER selected before a
 #    `collect`/`into-nu`: only safe columns are kept (cols_keep helper);
