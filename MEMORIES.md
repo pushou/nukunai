@@ -667,12 +667,52 @@ script role invocation option statut preuve attendu code_rust cle notes
 Rôles et identités de ligne : `cas` (clé = clé GT exacte), `opt` (`<script> <option>`),
 `rustopt` (`rustopt <option>`), `endpoint` (`endpoint <ep>`), `ns` (`ns <namespace>`),
 `module` (`module <script>`), `hors` (`hors <script>`). Unicité contrôlée sur la colonne
-`cle`, plus couverture : chaque clé GT portée **une seule fois**. L'état actuel sur disque
-est encore l'ancien schéma à 9 colonnes (`cle/notes` fusionné) : à régénérer.
+`cle`, plus couverture : chaque clé GT portée **une seule fois**. État mesuré sur disque :
+**255 lignes = 214 `cas` + 22 `opt` + 1 `rustopt` + 8 `ns` + 8 fichiers classés**
+(6 `module` + 2 `hors`).
 
-**Travail restant** : boucle principale à basculer sur `matériau()`, parseur d'argv aligné
-sur `commande`, deux cas `bash -c` à traiter comme littéraux (le `cp kunai.jsonl.gz
-kunai.zz` est un fait du GT : extension inconnue, contrat d'octet, pas de produit), puis
-`check_parite_rust_nu.py` indépendant — il doit recompiler les endpoints depuis `--help`,
-relire les `def main`, exiger la couverture exacte, et **échouer** sur un TSV volontairement
-volumé.
+**Le vérificateur est écrit, et il est indépendant** : `check_parite_rust_nu.py` relit lui-même
+les `def main` des `.nu`, l'aide réelle du binaire, le registre des sources, les octets du
+dépôt et les règles de conversion. Aucune ligne du TSV n'est tenue pour vraie parce que le
+générateur l'a écrite. Deux régimes : par défaut (lecture statique, ~20 s) et `--rejouer`
+(rexécution des 214 cas dans des bacs à sable reconstruits à partir des sha256 consignés,
+recalcul de **toutes** les colonnes, ~80 s). Les deux rendent 0 sur le contrat actuel.
+
+**La preuve que le vérificateur n'est pas creux** est `test_verificateur_contredit.py` : il
+injecte 7 corruptions dans des copies du contrat (jamais le vrai) et exige `exit != 0` +
+`ECHEC` à chaque fois. La frontière entre les deux familles est **mesurée**, pas supposée :
+
+```text
+contredites en lecture statique (5) : statut menteur, provenance fausse, clé dupliquée,
+                                      hauteur faussée, note étrangère au cas
+INVISIBLES sans --rejouer (2)       : code de sortie mesure falsifie (0 -> 777),
+                                      message d'erreur invente dans la note
+```
+
+Les deux dernières laissent le contrat structurellement légal et toutes ses colonnes cohérentes
+entre elles : seule la réexécution prouve le mensonge. Sans `--rejouer`, le script les signale
+`NON TESTEE` au lieu de revendiquer une victoire — une aveugler mesurée n'est pas un succès.
+
+**Le deuxième piège coûteux : lire la hauteur d'un Parquet sans dépendance.** Le contrat de
+conversion porte `hauteurs=<produit>:<nb_lignes>` ; vérifier ce chiffre sans appeler polars
+oblige à relire le `FileMetaData` de Thrift **CompactProtocol**. Ce qui a été mesuré et est
+retenu :
+
+```text
+fichier = [PAR1] … données … [longueur du pied en u32 little-endian] [PAR1]
+la magic de FIN est PAR1, comme au début : comparer les 4 derniers octets à
+« PARE » (coquille restée silencieuse) faisait rendre None à chaque fichier
+en-tête de champ = (delta_d_id << 4) | type_compact, entiers en varint zigzag
+types compacts : Stop 0, TRUE 1, FALSE 2, I08 3, I16 4, I32 5, I64 6, DOUBLE 7,
+                 BINAIRE 8, LISTE 9, ENSEMBLE 10, MAP 11, STRUCT 12
+polars/arrow écrivent : version (champ 1, i32), schema (champ 2, liste de
+struct), num_rows (champ 3, i64, varint zigzag)
+```
+
+Le décodeur consigné (`hauteur_parquet`) descend la liste de structs du schéma sans
+l'interpréter et rend `None` sur toute anomalie (jamais d'exception) : un chiffre absent est
+**déclaré**, pas deviné. Preuve reproductible : `rust-version/tests/valider_hauteur_parquet.py`
+relit les **211** `.parquet` du dépôt et compare à `polars` — résultat mesuré **211 égales,
+0 fausse, 0 déclarée absente**. C'est ce décodeur qui a fait passer le replay de 90 à 58 puis
+0 divergences : les 32 divergences restantes étaient les hauteurs Parquet que l'ancien parseur
+maison ne savait pas lire.
