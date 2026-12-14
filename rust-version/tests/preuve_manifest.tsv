@@ -3,14 +3,15 @@
 # verifie  : python3 rust-version/tests/check_manifeste_preuves.py (chemin INDEPENDANT, peut contredire)
 # demoli   : python3 rust-version/tests/test_manifeste_contredit.py (injections : le verificateur doit rougir)
 # consomme : rust-version/tests/preuve.rs ; un test obligatoire qui ne trouve pas une de ses lignes ECHOUE en francais au lieu de passer
-# genere le 2026-12-14T17:57:38
+# genere le 2026-12-14T18:27:52
 # sources  : 18/18 avec miroir ; 0 manquante(s)
 # fixtures : 80 fichiers dont 68 de lignes ; 180 paires Rust/Python
 # suivi    : 0 entree(s) NON versionnee(s) par git (invisible sur un clone propre)
+# roles    : convergence=convergence_test.rs cite py_all_refs.json | lignes=rows_test.rs cite py_rows/manifest.json | bruit=convergence_test.rs cite noise_refs.json | cli=RETIRE : cli_test.rs ne cite pas preuve_manifest.tsv, donc ne charge aucune source du manifeste | report=RETIRE : report_test.rs ne cite pas preuve_manifest.tsv, donc ne charge aucune source du manifeste | truth=RETIRE : report_truth_test.rs ne cite pas preuve_manifest.tsv, donc ne charge aucune source du manifeste
 type	cle	fichier	format	octets	sha256	contenu	suivi	roles	source
-source	15e6723	logs/ngsoti/15e67237cfda7a9b6cd6d27af76b315c79ad65daeec127f84128904b8c7757dd/kunai.jsonl.gz	jsonl.gz	949940	ceb2e58b225fe6bd586fae070c1e591832a65263011460e627419e0de02cd7b1	3dbfdcbb13cfe10f8d48f7e878c8dab20c5e625e9af6423849c6a21fff6eeb2b	oui	convergence,lignes,bruit,cli,report,truth	15e67237cfda7a9b6cd6d27af76b315c79ad65daeec127f84128904b8c7757dd
+source	15e6723	logs/ngsoti/15e67237cfda7a9b6cd6d27af76b315c79ad65daeec127f84128904b8c7757dd/kunai.jsonl.gz	jsonl.gz	949940	ceb2e58b225fe6bd586fae070c1e591832a65263011460e627419e0de02cd7b1	3dbfdcbb13cfe10f8d48f7e878c8dab20c5e625e9af6423849c6a21fff6eeb2b	oui	convergence,lignes,bruit	15e67237cfda7a9b6cd6d27af76b315c79ad65daeec127f84128904b8c7757dd
 source	17d8569	logs/ngsoti/17d8569d683f39d71f051cc0d2d33a662e549635cd74460c72ba1e49224bc35c/kunai.jsonl.gz	jsonl.gz	105020	c54d5018a7e32375e88580f1364dad8fab3be2c2b2145564a3faea2a71a489e5	ca336917ea972e273708b01d7a5437dfd99d41f7ffb11ede7bbd0d3ba32a9128	oui	convergence,lignes,bruit	17d8569d683f39d71f051cc0d2d33a662e549635cd74460c72ba1e49224bc35c
-source	22e4a57	rust-version/tests/readme_gt_sources/22e4a57ac560ebe1eff8957906589f4dd5934ee555ebcc0f7ba613b07fad2c13/kunai.jsonl.gz	jsonl.gz	1468906	0af694818e872a0b5eb0bc7a46479aff23007365582cba3d3af605cefb6b49e5	ba4c4b70ac5ee2f4c7f2025e77f7d4ebfda6a28402765e7f0b332583d10b7aba	oui	convergence,lignes,cli,report,truth	22e4a57ac560ebe1eff8957906589f4dd5934ee555ebcc0f7ba613b07fad2c13
+source	22e4a57	rust-version/tests/readme_gt_sources/22e4a57ac560ebe1eff8957906589f4dd5934ee555ebcc0f7ba613b07fad2c13/kunai.jsonl.gz	jsonl.gz	1468906	0af694818e872a0b5eb0bc7a46479aff23007365582cba3d3af605cefb6b49e5	ba4c4b70ac5ee2f4c7f2025e77f7d4ebfda6a28402765e7f0b332583d10b7aba	oui	convergence,lignes	22e4a57ac560ebe1eff8957906589f4dd5934ee555ebcc0f7ba613b07fad2c13
 source	233e297	logs/ngsoti/233e29773d33eec0dcb43eb133d4595735e98d83cbf59d2533f1a88e286dcabe/kunai.jsonl.gz	jsonl.gz	22854500	cc3eaf9f6eb8327f2a578038d2adc6be984f9c5d77ac0ee969b4ce6cd32dd028	1fd17aac3a49e768703ac44ed08684ee65601c12c8f6338c89bef08ab26f9a4b	oui	convergence,lignes	233e29773d33eec0dcb43eb133d4595735e98d83cbf59d2533f1a88e286dcabe
 source	44c21f9	logs/ngsoti/44c21f98d1fe78e1466ddc9dfd1113e1e416934b6a0eb2b1da0bcf27535f7775/kunai.jsonl.gz	jsonl.gz	3276729	8b6e65a7dc2da55dcde8e0baf8ed928ba92c37f35827c46f8470801aeea0430b	250cc3c93c6de02203fcd047539f3366df84096746b1711f484a1bb632722958	oui	convergence,lignes	44c21f98d1fe78e1466ddc9dfd1113e1e416934b6a0eb2b1da0bcf27535f7775
 source	6420f5d	logs/ngsoti/6420f5d7d48b75d687b8356e93c82721bb536c633d773f8985f74c8977425f04/kunai.jsonl.gz	jsonl.gz	72614	bf9916c72929ea9f845bff931a6c4ce6dcca432eea2fd78743fccbf8f7107ef4	5b100a76a2bb979bb3862d23e93c79caf2d6fe6ae7b6a8f04b1654719a70baae	oui	convergence,lignes,bruit	6420f5d7d48b75d687b8356e93c82721bb536c633d773f8985f74c8977425f04
@@ -25,10 +26,10 @@ source	e27571a	logs/ngsoti/e27571a89dfbb256bdf2aa7ff0a062bd10bd712c46d7ddc045a8a
 source	e59dd13	logs/ngsoti/e59dd13dc8dbb2c9e3612c6f1188622067ed388f6248567c56479d1677c79e5b/kunai.jsonl.gz	jsonl.gz	75282	5d14f1d10a3e4180b709353083e7b837ccea2cd844117667605d75b6392bc919	74ab4df804c2ce82e0cbcf39e837ce5b5cf06305413058a4341db1b82bfdd08f	oui	convergence,lignes	e59dd13dc8dbb2c9e3612c6f1188622067ed388f6248567c56479d1677c79e5b
 source	events.log	rust-version/tests/sources_preuves/events.log/kunai.parquet.gz	parquet.gz	1375629	895ebc8cf930c752c30823ffee2a7f17cde8b197d9908e5165454412237c31e9	b8cee6cb1942be902d6eac9e7aac804abdac578a80eb373d9d7b4b8c956d0814	oui	convergence,lignes	events.log
 source	eventsreg	rust-version/tests/sources_preuves/eventsreg/kunai.jsonl.gz	jsonl.gz	4775714	61a69e5b31300fa44613ccee2da91be81477eec2f2c07583ea06c861a31bd1bc	1a97f6af356626d1b1ddccd09305718884d3c91ae2f7917e34681ad79168d94d	oui	convergence,lignes	eventsreg
-source	fa0defd	logs/ngsoti/fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73/kunai.jsonl.gz	jsonl.gz	79910	0dbcc38ccfde2cac409b366e201a68a5475e89f56b5931e1205427aaafa8ee62	f1a1677719674a23f17013165e7100684fad970bf9057a7ed886be15e9a62695	oui	convergence,lignes,cli,report,truth	fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73
+source	fa0defd	logs/ngsoti/fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73/kunai.jsonl.gz	jsonl.gz	79910	0dbcc38ccfde2cac409b366e201a68a5475e89f56b5931e1205427aaafa8ee62	f1a1677719674a23f17013165e7100684fad970bf9057a7ed886be15e9a62695	oui	convergence,lignes	fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73
 fixture	readme_gt.json	rust-version/tests/readme_gt.json	json	467130	f529416d6be413c3b18b6dec5c381cb3325bf9153f87209515ccd35fee0c9661	-	oui	parite	-
-fixture	readme_gt_sources.tsv	rust-version/tests/readme_gt_sources.tsv	tsv	2710	12633981680e30180d79e62cdaae4f8774c3edf6d40d3d891229ec9df036fa83	-	oui	gt_manifeste,parite	-
-fixture	regles_conversion.tsv	rust-version/tests/regles_conversion.tsv	tsv	2873	e9b935e22ece8efa9d9bac2b1dfa4c72d3829d9381a6537a9d6f3b41da16a2db	-	oui	gt_audit,gt_manifeste,parite	-
+fixture	readme_gt_sources.tsv	rust-version/tests/readme_gt_sources.tsv	tsv	2710	12633981680e30180d79e62cdaae4f8774c3edf6d40d3d891229ec9df036fa83	-	oui	gt_capture,gt_manifeste,parite	-
+fixture	regles_conversion.tsv	rust-version/tests/regles_conversion.tsv	tsv	2873	e9b935e22ece8efa9d9bac2b1dfa4c72d3829d9381a6537a9d6f3b41da16a2db	-	oui	gt_audit,gt_capture,gt_manifeste,parite	-
 fixture	gen_readme_gt.sh	rust-version/tests/gen_readme_gt.sh	sh	62702	94245041245e98e42f2852b1e806bfd43e8fcffe98f5a0cbf8056e87cd42dccc	-	oui	gt_manifeste,parite	-
 fixture	py_all_refs.json	rust-version/tests/py_all_refs.json	json	3332	c78376636b2c097e4c274d575994c45cce3b8898e5e8dbf6c880e581a9b4c259	-	oui	convergence	-
 fixture	noise_refs.json	rust-version/tests/noise_refs.json	json	615	a80c8b6266396cf56a0a3f91bd2852abfb47557f977c2e68e1be66bb34b82d9a	-	oui	convergence	-
@@ -114,5 +115,5 @@ attente	nb_sources_bruit	-	-	-	3	-	oui	bruit	cles de noise_refs.json
 attente	nb_familles_agregats	-	-	-	10	-	oui	convergence,lignes	familles d'agregats par source
 attente	nb_fichiers_lignes	-	-	-	68	-	oui	lignes	fichiers de py_rows/
 attente	nb_paires_testees_lignes	-	-	-	180	-	oui	lignes	paires Rust/Python de lignes de detection
-attente	nb_entrees_non_suivies	-	-	-	0	-	oui	bruit,cli,config,convergence,gt_audit,gt_manifeste,lignes,parite,parite_contredit,report,truth	entrees absentes d'un clone propre
-attente	nb_fixtures_mortes	-	-	-	0	-	oui	bruit,cli,config,convergence,gt_audit,gt_manifeste,lignes,parite,parite_contredit,report,truth	toute fixture a un lecteur identifie
+attente	nb_entrees_non_suivies	-	-	-	0	-	oui	bruit,config,convergence,gt_audit,gt_capture,gt_manifeste,lignes,parite,parite_contredit,truth	entrees absentes d'un clone propre
+attente	nb_fixtures_mortes	-	-	-	0	-	oui	bruit,config,convergence,gt_audit,gt_capture,gt_manifeste,lignes,parite,parite_contredit,truth	toute fixture a un lecteur identifie

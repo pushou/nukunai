@@ -23,13 +23,16 @@ Dix colonnes, séparateur tab, en-tête sur la ligne qui suit les commentaires :
   sha256   sha256 de CES OCTETS-là
   contenu  sha256 des octets DECOMPRESSÉS d'un miroir, sinon `-`
   suivi    `oui` si git versionne ce chemin, `non` sinon (mesuré, pas déclaré)
-  roles    programmes obligés de trouver cette ligne. Un rôle est la preuve
+  roles    programmes obliges de trouver cette ligne. Un role est la preuve
            qu'UN PROGRAMME cite ce fichier dans son code : `cli`, `report`,
            `truth`, `convergence`, `bruit`, `lignes`, `regles`, `config`,
            `chargement` pour les tests Rust ; `parite`, `parite_contredit`,
            `gt_manifeste`, `gt_audit`, `gt_comparaison` pour les verificateurs
            Python. Un fichier que personne ne lit est une fixture morte : le
-           generateur sort en code 1.
+           generateur sort en code 1. Pour une ligne `source`, voir la REGLE
+           DES ROLES plus bas : une cle de contrat n'a aucun role litteral
+           possible, donc ses roles viennent de son adhesion a des contrats
+           eux-memes cites par les programmes.
   source   pour une fixture fabriquée : la clé de la source dont elle derive,
            sinon `-`
 
@@ -105,9 +108,41 @@ ROLE_PY = {"gen_parite_rust_nu.py": "parite", "check_parite_rust_nu.py": "parite
            "audit_readme_gt.py": "gt_audit", "cmp_readme_gt.py": "gt_comparaison",
            "gen_readme_gt.sh": "gt_capture"}
 
+# REGLE DES ROLES D'UNE LIGNE `source` (mesurée, pas déclarée).
+#
+# Une cle de contrat n'est ecrite en clair dans AUCUN test : `15e6723` n'a donc
+# aucun role litteral possible. Lui preter `cli,report,truth` sous pretexte
+# qu'un repertoire du depot porte son sha serait une affirmation creuse, et
+# c'est exactement ce que le verificateur independent rejetait. Le role d'une source
+# vient de son ADHESION A UN CONTRAT, adhesion qui n'est credible que si le
+# programme cense charger la source cite lui-meme le contrat qui la designe :
+#
+#   convergence  cle designee par py_all_refs.json      ET convergence_test.rs cite ce contrat
+#   lignes       cle designee par py_rows/manifest.json ET rows_test.rs cite ce contrat
+#   bruit        cle designee par noise_refs.json       ET convergence_test.rs cite ce contrat
+#   cli/report/truth  identifiant de la source couvert par des cas README ET le
+#                     test cite le manifeste lui-meme : sans cette citation le
+#                     test ne peut charger aucune source, donc le role est
+#                     RETIRE, pas claim.
+#
+# `check_manifeste_preuves.py` re-derive la meme regle avec ses propres
+# analyseurs et sa propre lecture de HEAD : une divergence rougit.
+ROLE_CONTRAT = {"convergence": ("py_all_refs.json", "convergence_test.rs"),
+                "lignes": ("py_rows/manifest.json", "rows_test.rs"),
+                "bruit": ("noise_refs.json", "convergence_test.rs")}
+ROLE_README = {"cli": "cli_test.rs", "report": "report_test.rs",
+               "truth": "report_truth_test.rs"}
+MANIFESTE_NOM = "preuve_manifest.tsv"
+# Ordre canonique : generateur et verificateur ecrivent la meme chaine sans que
+# l'un recopie l'autre.
+ORDRE_ROLES_SOURCE = ["convergence", "lignes", "bruit", "cli", "report", "truth"]
+
 EXTENSIONS = ("json", "tsv", "md", "parquet", "gz", "sh", "jsonl", "log")
+# `$REPO/rust-version/tests/readme_gt_sources.tsv` est une citation authentique
+# de gen_readme_gt.sh : le motif doit accepter `$` et `{}` dans le chemin, sinon
+# le generateur sous-compte un role que le verificateur, lui, voit.
 MOTIF_FICHIER = re.compile(
-    r'["\x27]([A-Za-z0-9_.{}/-]+\.(?:' + "|".join(EXTENSIONS) + r'))["\x27]')
+    r'["\x27]([A-Za-z0-9_.{}/$-]+\.(?:' + "|".join(EXTENSIONS) + r'))["\x27]')
 
 
 def sha256_octets(octets: bytes) -> str:
@@ -204,23 +239,63 @@ def usage_programmes() -> dict[str, set[str]]:
     return usage
 
 
-def lignes_sources(roles_par_nom: dict[str, set[str]]):
+def justifications(usage: dict[str, set[str]]) -> dict[str, str]:
+    """role de source -> justification, ou `RETIRE : ...` si le fait manque.
+
+    Un role de source exige DEUX faits : un contrat qui designe la cle, et un
+    programme qui cite ce contrat (le manifeste lui-meme pour les roles README).
+    a la defaillance du second, le role n'est qu'une intention : il est retire
+    et la raison est ecrite dans l'en-tete du manifeste.
+    """
+    etat: dict[str, str] = {}
+    for role, (contrat, programme) in ROLE_CONTRAT.items():
+        role_attendu = ROLE_TEST.get(programme, "?")
+        if role_attendu in usage.get(contrat.rsplit("/", 1)[-1], set()):
+            etat[role] = f"{programme} cite {contrat}"
+        else:
+            etat[role] = f"RETIRE : {programme} ne cite pas {contrat}"
+    for role, programme in ROLE_README.items():
+        if ROLE_TEST.get(programme, "?") in usage.get(MANIFESTE_NOM, set()):
+            etat[role] = f"{programme} cite {MANIFESTE_NOM}"
+        else:
+            etat[role] = (f"RETIRE : {programme} ne cite pas {MANIFESTE_NOM}, "
+                          "donc ne charge aucune source du manifeste")
+    return etat
+
+
+def roles_de_source(cle: str, identifiant: str, corpus: dict, cles_bruit: set[str],
+                    ids_readme: set[str], justifie: dict[str, str]) -> list[str]:
+    """Roles d'une source : adhesion aux contrats, et seulement s'ils sont justifies."""
+    roles = []
+    for role in ORDRE_ROLES_SOURCE:
+        if justifie[role].startswith("RETIRE"):
+            continue
+        if role == "convergence":
+            roles.append(role)  # la cle vient de py_all_refs.json, par construction
+        elif role == "lignes" and cle in corpus:
+            roles.append(role)
+        elif role == "bruit" and cle in cles_bruit:
+            roles.append(role)
+        elif role in ROLE_README and identifiant in ids_readme:
+            roles.append(role)
+    return roles
+
+
+def lignes_sources(roles_par_nom: dict[str, set[str]], justifie: dict[str, str]):
     """Une ligne par source de contrat dont l'exemplaire est suivi par git."""
     refs = lire_json(REFS)
-    cles_readme = cles_sources_readme()
-    roles_bruit = set(lire_json(BRUIT))
+    corpus = lire_json(ROWS_MANIFEST) if ROWS_MANIFEST.is_file() else {}
+    ids_readme = cles_sources_readme()
+    cles_bruit = set(lire_json(BRUIT))
     lignes, manquantes = [], []
     for cle in sorted(refs):
-        roles = ["convergence", "lignes"]
-        if cle in roles_bruit:
-            roles.append("bruit")
         exemplaire = entree_de(cle)
         # Le nom du repertoire d'exemplaire peut porter un suffixe de capture
         # (`<sha>@@<horodatage>` pour ngsoti) : l'identifiant de source est la
         # premiere composante, et c'est elle que les cas README utilisent.
         identifiant = exemplaire[0].parent.name.split("@@")[0] if exemplaire else "?"
-        if identifiant in cles_readme:
-            roles += ["cli", "report", "truth"]
+        roles = roles_de_source(cle, identifiant, corpus, cles_bruit, ids_readme,
+                                justifie)
         if exemplaire is None:
             manquantes.append(f"{cle} (aucun exemplaire nomme par son sha complet)")
             continue
@@ -235,8 +310,12 @@ def lignes_sources(roles_par_nom: dict[str, set[str]]):
     return lignes, manquantes
 
 
-def lignes_fixtures(roles_par_nom: dict[str, set[str]]):
-    """Contrats lus tels quels + fixtures de lignes fabriquées par source."""
+def lignes_fixtures(roles_par_nom: dict[str, set[str]], justifie: dict[str, str]):
+    """Contrats lus tels quels + fixtures de lignes fabriquées par source.
+
+    Une fixture de lignes ne porte le role `lignes` que si ce role est
+    justifie ; sinon elle n'est lue par personne et tombe en fixture morte.
+    """
     refs = lire_json(REFS)
     lignes, manquantes = [], []
     for chemin in [GT, REGISTRE, REGLES, HARNESS, REFS, BRUIT, BRUIT_BASELINE,
@@ -254,8 +333,7 @@ def lignes_fixtures(roles_par_nom: dict[str, set[str]]):
             ",".join(roles) if roles else "AUCUN", "-",
         ])
 
-    role_lignes = sorted(roles_par_nom.get("manifest.json", set())
-                         | {"lignes"})
+    role_lignes = ["lignes"] if not justifie["lignes"].startswith("RETIRE") else []
     nb_fichiers = 0
     for cle in sorted(refs):
         dossier = ROWS / cle
@@ -278,8 +356,9 @@ def lignes_fixtures(roles_par_nom: dict[str, set[str]]):
 def principale() -> int:
     refs = lire_json(REFS)
     roles_par_nom = usage_programmes()
-    src, manquantes = lignes_sources(roles_par_nom)
-    fix, manquantes_fix, nb_fichiers = lignes_fixtures(roles_par_nom)
+    justifie = justifications(roles_par_nom)
+    src, manquantes = lignes_sources(roles_par_nom, justifie)
+    fix, manquantes_fix, nb_fichiers = lignes_fixtures(roles_par_nom, justifie)
     manquantes += manquantes_fix
 
     corpus = lire_json(ROWS_MANIFEST) if ROWS_MANIFEST.is_file() else {}
@@ -335,6 +414,7 @@ def principale() -> int:
         f"{nb_paires} paires Rust/Python",
         f"# suivi    : {nb_non_suivis} entree(s) NON versionnee(s) par git "
         f"(invisible sur un clone propre)",
+        "# roles    : " + " | ".join(f"{r}={justifie[r]}" for r in ORDRE_ROLES_SOURCE),
         "\t".join(ENTETES),
     ]
     OUT.write_text("\n".join(entete) + "\n" + corps + "\n", encoding="utf-8")
