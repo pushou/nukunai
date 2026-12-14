@@ -145,22 +145,47 @@ def noise_keep() -> pl.Expr:
 
 
 def _read_ndjson(file: str, infer_schema: int) -> pl.LazyFrame:
-    """Ouvre un .jsonl/.gz kunai brut (data/info a deplier) en lazy."""
-    try:
-        import pyarrow.ndjson  # noqa: F401
-    except ImportError:
-        raise RuntimeError(
-            "lecture .jsonl/.gz requiert pyarrow (pip install pyarrow)"
-        ) from None
+    """Ouvre un .jsonl/.gz kunai brut (data/info a deplier) en lazy.
+
+    DEUX CORRECTIONS MESUREES (la version precedente etait inutilisable, et
+    fausse quand elle aurait marche) :
+
+      1. `import pyarrow.ndjson` etait FAUX : ce module n'existe dans aucune
+         version de pyarrow (mesure : pyarrow 24.0.0 ->
+         `ModuleNotFoundError: No module named 'pyarrow.ndjson'`). La levee
+         `lecture .jsonl/.gz requiert pyarrow` etait donc une impasse
+         permanente : `build_base` sur un .gz/.jsonl echouait AVANT de lire
+         la moindre ligne. Le lecteur utilise polars (`read_ndjson` pour
+         l'inference du schema, `scan_ndjson` pour le lazy), qui decompresse
+         le .gz nativement.
+
+      2. `unnest(data|info, separator="_")` etait FAUX : les deux pipelines
+         qui produisent le `.parquet` aplati deplient ces colonnes SANS
+         separateur - `kunai_py_to_parquet.py:73` (`frame.unnest(["data",
+         "info"])`) et `kunai_to_parquet.nu:67` /
+         `kunai_detect_compromise.nu:157` (`polars unnest data info`). Le
+         separateur `_` y produirait `data_entropy`/`info_...` : le schema
+         obtenu n'a plus `name`, `id`, `socket`, `dst`, et
+         `has_events("execve")` chercherait `event_info_name`, introuvable.
+         Le lecteur d'origine ne rendait donc pas la MEME base que le cache :
+         une source .gz et son parquet donnaient deux corpora differents,
+         silencieusement.
+
+    Mesure apres correction (`python3 .scratch/compare_gz_parquet.py`) : sur
+    15e6723, 22e4a57, 233e297, 44c21f9, le .gz suivi par git et son parquet
+    donnent des compteurs de familles Python STRICTEMENT egaux.
+    """
     path = Path(file)
-    schema = pl.read_ndjson(
-        path, infer_schema_length=infer_schema
-    ).schema  # type: ignore[union-attr]
+    # Inference sur un echantillon, puis scan lazy avec le schema resolu :
+    # sans schema fige, le scan ndjson de polars s'arrete au premier bloc lu
+    # et peut manquer des champs vus plus loin dans un fichier de 24 Mo.
+    schema = pl.read_ndjson(path, infer_schema_length=infer_schema).schema
     lf = pl.scan_ndjson(path, schema=schema)
-    # unnest data / info (present dans les 2 formats bruts kunai).
+    # unnest data / info (presents dans les 2 formats bruts kunai) SANS
+    # separateur : miroir exact des pipelines parquet (cf. docstring).
     for c in ("data", "info"):
         if c in lf.collect_schema().names():
-            lf = lf.unnest(c, separator="_")
+            lf = lf.unnest(c)
     return lf
 
 
