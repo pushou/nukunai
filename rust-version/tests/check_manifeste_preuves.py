@@ -113,6 +113,12 @@ README_SOURCE = {"cli": "cli_test.rs", "report": "report_test.rs",
 ORDRE_SOURCE = ["convergence", "lignes", "bruit", "cli", "report", "truth"]
 MANIFESTE_NOM = "preuve_manifest.tsv"
 
+# Entetes exigees, ecrites ici independamment du generateur : `preuve.rs` se fie
+# au NOM et a l'ORDRE des colonnes pour resoudre une ligne, donc un en-tete
+# renomme rendrait le contrat chargeable mais mal interprete.
+ENTETES_ATTENDUES = ["type", "cle", "fichier", "format", "octets", "sha256",
+                     "contenu", "suivi", "roles", "source"]
+
 
 def git(*args: str) -> str:
     r = subprocess.run(["git", "-C", str(DEPOT), *args], capture_output=True,
@@ -372,14 +378,17 @@ def fixtures_lignes_attendues(corpus: dict) -> set[str]:
 def verifier(manifeste: Path, rejouer: bool) -> int:
     griefs: list[str] = []
     entetes, corps = lire_tsv(manifeste)
+    sources, fixtures, attentes = [], [], []
     attendus_roles = roles_attendus()
     inventaire = inventorier_git()
     contrats = familles_contrat()
     miroirs = miroirs_suivis(inventaire)
 
-    if len(entetes) != 10:
-        griefs.append(f"manifeste : {len(entetes)} entetes au lieu de 10")
-    sources, fixtures, attentes = [], [], []
+    if entetes != ENTETES_ATTENDUES:
+        griefs.append(f"manifeste : entetes {entetes} au lieu de "
+                      f"{ENTETES_ATTENDUES} ; un consommateur (preuve.rs) se fie "
+                      "au NOM et a l'ORDRE des colonnes")
+    vus: dict[tuple[str, str], int] = {}
     for ligne in corps:
         if len(ligne) != len(entetes):
             griefs.append(f"{ligne[:2]} : {len(ligne)} champs au lieu de {len(entetes)}")
@@ -388,6 +397,13 @@ def verifier(manifeste: Path, rejouer: bool) -> int:
          fixtures if ligne[0] == "fixture" else attentes).append(ligne)
         if ligne[0] not in TYPES_LIGNE:
             griefs.append(f"type inconnu `{ligne[0]}`")
+        vus[(ligne[0], ligne[1])] = vus.get((ligne[0], ligne[1]), 0) + 1
+    # Une identite portee deux fois : la meme preuve comptee deux fois fait
+    # monter les compteurs sans rien verifier de plus. Un consommateur qui
+    # resout une cle par sa premiere occurrence ne verrait pas la seconde.
+    for (type_, cle), nb in sorted(vus.items()):
+        if nb > 1:
+            griefs.append(f"`{type_}` `{cle}` : ligne declaree {nb} fois")
 
     # 1. le manifeste lui-meme doit etre committe et identique sur disque
     rel = manifeste.relative_to(DEPOT).as_posix() if manifeste.is_relative_to(DEPOT) else None
