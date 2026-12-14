@@ -1,0 +1,118 @@
+# manifeste des preuves — GENERE, ne pas editer a la main
+# regene   : python3 rust-version/tests/gen_manifeste_preuves.py
+# verifie  : python3 rust-version/tests/check_manifeste_preuves.py (chemin INDEPENDANT, peut contredire)
+# demoli   : python3 rust-version/tests/test_manifeste_contredit.py (injections : le verificateur doit rougir)
+# consomme : rust-version/tests/preuve.rs ; un test obligatoire qui ne trouve pas une de ses lignes ECHOUE en francais au lieu de passer
+# genere le 2026-12-14T17:57:38
+# sources  : 18/18 avec miroir ; 0 manquante(s)
+# fixtures : 80 fichiers dont 68 de lignes ; 180 paires Rust/Python
+# suivi    : 0 entree(s) NON versionnee(s) par git (invisible sur un clone propre)
+type	cle	fichier	format	octets	sha256	contenu	suivi	roles	source
+source	15e6723	logs/ngsoti/15e67237cfda7a9b6cd6d27af76b315c79ad65daeec127f84128904b8c7757dd/kunai.jsonl.gz	jsonl.gz	949940	ceb2e58b225fe6bd586fae070c1e591832a65263011460e627419e0de02cd7b1	3dbfdcbb13cfe10f8d48f7e878c8dab20c5e625e9af6423849c6a21fff6eeb2b	oui	convergence,lignes,bruit,cli,report,truth	15e67237cfda7a9b6cd6d27af76b315c79ad65daeec127f84128904b8c7757dd
+source	17d8569	logs/ngsoti/17d8569d683f39d71f051cc0d2d33a662e549635cd74460c72ba1e49224bc35c/kunai.jsonl.gz	jsonl.gz	105020	c54d5018a7e32375e88580f1364dad8fab3be2c2b2145564a3faea2a71a489e5	ca336917ea972e273708b01d7a5437dfd99d41f7ffb11ede7bbd0d3ba32a9128	oui	convergence,lignes,bruit	17d8569d683f39d71f051cc0d2d33a662e549635cd74460c72ba1e49224bc35c
+source	22e4a57	rust-version/tests/readme_gt_sources/22e4a57ac560ebe1eff8957906589f4dd5934ee555ebcc0f7ba613b07fad2c13/kunai.jsonl.gz	jsonl.gz	1468906	0af694818e872a0b5eb0bc7a46479aff23007365582cba3d3af605cefb6b49e5	ba4c4b70ac5ee2f4c7f2025e77f7d4ebfda6a28402765e7f0b332583d10b7aba	oui	convergence,lignes,cli,report,truth	22e4a57ac560ebe1eff8957906589f4dd5934ee555ebcc0f7ba613b07fad2c13
+source	233e297	logs/ngsoti/233e29773d33eec0dcb43eb133d4595735e98d83cbf59d2533f1a88e286dcabe/kunai.jsonl.gz	jsonl.gz	22854500	cc3eaf9f6eb8327f2a578038d2adc6be984f9c5d77ac0ee969b4ce6cd32dd028	1fd17aac3a49e768703ac44ed08684ee65601c12c8f6338c89bef08ab26f9a4b	oui	convergence,lignes	233e29773d33eec0dcb43eb133d4595735e98d83cbf59d2533f1a88e286dcabe
+source	44c21f9	logs/ngsoti/44c21f98d1fe78e1466ddc9dfd1113e1e416934b6a0eb2b1da0bcf27535f7775/kunai.jsonl.gz	jsonl.gz	3276729	8b6e65a7dc2da55dcde8e0baf8ed928ba92c37f35827c46f8470801aeea0430b	250cc3c93c6de02203fcd047539f3366df84096746b1711f484a1bb632722958	oui	convergence,lignes	44c21f98d1fe78e1466ddc9dfd1113e1e416934b6a0eb2b1da0bcf27535f7775
+source	6420f5d	logs/ngsoti/6420f5d7d48b75d687b8356e93c82721bb536c633d773f8985f74c8977425f04/kunai.jsonl.gz	jsonl.gz	72614	bf9916c72929ea9f845bff931a6c4ce6dcca432eea2fd78743fccbf8f7107ef4	5b100a76a2bb979bb3862d23e93c79caf2d6fe6ae7b6a8f04b1654719a70baae	oui	convergence,lignes,bruit	6420f5d7d48b75d687b8356e93c82721bb536c633d773f8985f74c8977425f04
+source	6ebf51d	logs/ngsoti/6ebf51d169240f1c233aaf49da07005eca3529ae4c9b19b9de78f906ad7527a6/kunai.jsonl.gz	jsonl.gz	148266	3d212eceb00660aa24d9f973aefda615fe2851b2417ae9da01c2ed9fe2ffac39	2fe7d3b25b0d009160b50f2444f0697e79d6baa4d1b92462a2128b686a37c8f5	oui	convergence,lignes	6ebf51d169240f1c233aaf49da07005eca3529ae4c9b19b9de78f906ad7527a6
+source	713b699	logs/ngsoti/713b699c04f21000fca981e698e1046d4595f423bd5741d712fd7e0bc358c771/kunai.jsonl.gz	jsonl.gz	442680	1e350561b2289c76d8f648e64dae8249797edace58602c485f87f704c6e8f96d	e28ca5d94bf1f97c7234e894d7c96da1482cc10a4c100cc4ebae54a0ed1a704b	oui	convergence,lignes	713b699c04f21000fca981e698e1046d4595f423bd5741d712fd7e0bc358c771
+source	776ea63	logs/ngsoti/776ea636ee33aab6b2db5f46889b027c297280db37400efb091e0d4a9001a7d7/kunai.jsonl.gz	jsonl.gz	51087	abdab19584afe26323ed9efece39b054304e3782788ca67a39ed9a5d80c24b92	97fe81e5e016314fd6691b2c19cca24aa512cf5ecff016cac0e0f6ed2468811d	oui	convergence,lignes	776ea636ee33aab6b2db5f46889b027c297280db37400efb091e0d4a9001a7d7
+source	9e70725	logs/ngsoti/9e70725640c4284e2049e4b25c9cc46cca496053cebf69855ec25acc9bd63e05/kunai.jsonl.gz	jsonl.gz	74962	2d4e3c8dcde7cc4f65e48091dbc47d1faea2baea91aabc9470a8aed0fdbf8c68	76c06c7b245e8b5c1801d12f03bc9fa75b9a8e7bbad4c4c19e5534a1efd26426	oui	convergence,lignes	9e70725640c4284e2049e4b25c9cc46cca496053cebf69855ec25acc9bd63e05
+source	ad69790	logs/ngsoti/ad69790f301c6b7cebaa84a7fecd6431e87b09526d81a3c618bdf985e08edf3b/kunai.jsonl.gz	jsonl.gz	79922	241725d11aafa8d4a6cbbed33976c55180742a432958579577937ab404502719	7c9086373d5b46bc3099ecf0d29ea094ebfc35ee8da181d5c28c1604cda97746	oui	convergence,lignes	ad69790f301c6b7cebaa84a7fecd6431e87b09526d81a3c618bdf985e08edf3b
+source	b87ad7d	logs/ngsoti/b87ad7dba1d367c437db51045e57835f77e8d9735d5c917c6d16984fbde8a3c5/kunai.jsonl.gz	jsonl.gz	86531	312a7d420dd7cfdd4ade4ddd319768b634b044b5c5b767a4988b3bb675e0a385	c27ea7fbed085578adeea6dd2e026d5f597ca0b7282fd27380a317212eb5c6d9	oui	convergence,lignes	b87ad7dba1d367c437db51045e57835f77e8d9735d5c917c6d16984fbde8a3c5
+source	d7df995	logs/ngsoti/d7df995dd45d5498770389d9e85064cdaa12f623ae9a22b6c61966c70eee5161/kunai.jsonl.gz	jsonl.gz	74381	863ad9970b8b05a9826050e270e5ee2619f46b29d71004a33d3e0bb4d2c8f29c	21db1e1d814e47f300a0859ded6aac0430b2ccb8609ddfc112d06b42356b4f98	oui	convergence,lignes	d7df995dd45d5498770389d9e85064cdaa12f623ae9a22b6c61966c70eee5161
+source	e27571a	logs/ngsoti/e27571a89dfbb256bdf2aa7ff0a062bd10bd712c46d7ddc045a8ac85c4903c2f/kunai.jsonl.gz	jsonl.gz	148601	a500b88acc46860f182f12d2e99f76e83811cb90558f42d80e5140d5818e63b4	bc805aa04f9bffd7abb5c25c30cf321daf2b654712b606705a780eb3028877e2	oui	convergence,lignes	e27571a89dfbb256bdf2aa7ff0a062bd10bd712c46d7ddc045a8ac85c4903c2f
+source	e59dd13	logs/ngsoti/e59dd13dc8dbb2c9e3612c6f1188622067ed388f6248567c56479d1677c79e5b/kunai.jsonl.gz	jsonl.gz	75282	5d14f1d10a3e4180b709353083e7b837ccea2cd844117667605d75b6392bc919	74ab4df804c2ce82e0cbcf39e837ce5b5cf06305413058a4341db1b82bfdd08f	oui	convergence,lignes	e59dd13dc8dbb2c9e3612c6f1188622067ed388f6248567c56479d1677c79e5b
+source	events.log	rust-version/tests/sources_preuves/events.log/kunai.parquet.gz	parquet.gz	1375629	895ebc8cf930c752c30823ffee2a7f17cde8b197d9908e5165454412237c31e9	b8cee6cb1942be902d6eac9e7aac804abdac578a80eb373d9d7b4b8c956d0814	oui	convergence,lignes	events.log
+source	eventsreg	rust-version/tests/sources_preuves/eventsreg/kunai.jsonl.gz	jsonl.gz	4775714	61a69e5b31300fa44613ccee2da91be81477eec2f2c07583ea06c861a31bd1bc	1a97f6af356626d1b1ddccd09305718884d3c91ae2f7917e34681ad79168d94d	oui	convergence,lignes	eventsreg
+source	fa0defd	logs/ngsoti/fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73/kunai.jsonl.gz	jsonl.gz	79910	0dbcc38ccfde2cac409b366e201a68a5475e89f56b5931e1205427aaafa8ee62	f1a1677719674a23f17013165e7100684fad970bf9057a7ed886be15e9a62695	oui	convergence,lignes,cli,report,truth	fa0defdabd9fd43fe2ef1ec33574ea1af1290bd3d763fdb2bed443f2bd996d73
+fixture	readme_gt.json	rust-version/tests/readme_gt.json	json	467130	f529416d6be413c3b18b6dec5c381cb3325bf9153f87209515ccd35fee0c9661	-	oui	parite	-
+fixture	readme_gt_sources.tsv	rust-version/tests/readme_gt_sources.tsv	tsv	2710	12633981680e30180d79e62cdaae4f8774c3edf6d40d3d891229ec9df036fa83	-	oui	gt_manifeste,parite	-
+fixture	regles_conversion.tsv	rust-version/tests/regles_conversion.tsv	tsv	2873	e9b935e22ece8efa9d9bac2b1dfa4c72d3829d9381a6537a9d6f3b41da16a2db	-	oui	gt_audit,gt_manifeste,parite	-
+fixture	gen_readme_gt.sh	rust-version/tests/gen_readme_gt.sh	sh	62702	94245041245e98e42f2852b1e806bfd43e8fcffe98f5a0cbf8056e87cd42dccc	-	oui	gt_manifeste,parite	-
+fixture	py_all_refs.json	rust-version/tests/py_all_refs.json	json	3332	c78376636b2c097e4c274d575994c45cce3b8898e5e8dbf6c880e581a9b4c259	-	oui	convergence	-
+fixture	noise_refs.json	rust-version/tests/noise_refs.json	json	615	a80c8b6266396cf56a0a3f91bd2852abfb47557f977c2e68e1be66bb34b82d9a	-	oui	convergence	-
+fixture	noise_baseline.json	rust-version/tests/noise_baseline.json	json	618	18600d2d70a24024192ac0259a7a843eb1a170a93202c38445c59da3c281c768	-	oui	convergence	-
+fixture	cfg_profiles_refs.json	rust-version/tests/cfg_profiles_refs.json	json	49180	6d3ce76ac3fb98af2cc89ba50de4a05fd433c08be2e9debf2123e77b39355770	-	oui	config	-
+fixture	report_md_ref.md	rust-version/tests/report_md_ref.md	md	5676	9daf9820d2b5054aa4341035cce426cd77febd56702542d34ddf475614aa9a91	-	oui	truth	-
+fixture	report_json_digest.json	rust-version/tests/report_json_digest.json	json	1396	c7e6c6e21824a949373b59f76d433f891525f08e2b9c08ffad4b750aff28e5a5	-	oui	truth	-
+fixture	parite_rust_nu.tsv	rust-version/tests/parite_rust_nu.tsv	tsv	133556	8eb9bc8ac27487abe51250219f5207e41841cd46f8832dfd134ae8498f33ba3d	-	oui	parite,parite_contredit	-
+fixture	py_rows/manifest.json	rust-version/tests/py_rows/manifest.json	json	60901	a61e26cb77a09184af1c9922d2336c17da7d9c644f23ad8a4e85e725b4d3433a	-	oui	lignes	-
+fixture	py_rows/15e6723/connect.parquet	rust-version/tests/py_rows/15e6723/connect.parquet	parquet	3984	f073c266964d66bc8421583a7cae4f3526c4fe539138f7abe23ad3789f1b98bc	-	oui	lignes	15e6723
+fixture	py_rows/15e6723/dns_query.parquet	rust-version/tests/py_rows/15e6723/dns_query.parquet	parquet	4171	db12d96ba94237a3c490315cf7f1d181c3cec8833de1a8f7042dd21bfd86cee1	-	oui	lignes	15e6723
+fixture	py_rows/15e6723/execve.parquet	rust-version/tests/py_rows/15e6723/execve.parquet	parquet	2302	bc48b3b51987005d11a53a259400c76cb548092e7e45434882c071e9fab6be37	-	oui	lignes	15e6723
+fixture	py_rows/15e6723/send_data.parquet	rust-version/tests/py_rows/15e6723/send_data.parquet	parquet	129762	832e6a3ed8805a5e9b3ff0d04341a18cb79020f5fd85b1fe896be802760a7961	-	oui	lignes	15e6723
+fixture	py_rows/17d8569/connect.parquet	rust-version/tests/py_rows/17d8569/connect.parquet	parquet	3834	3cb8acc9d352b779c2c8dba64c7b0b825bbbd5b2e46af428a2292b7b44429cc6	-	oui	lignes	17d8569
+fixture	py_rows/17d8569/dns_query.parquet	rust-version/tests/py_rows/17d8569/dns_query.parquet	parquet	4169	618a4b1f627f03f5a1050571e24c9143d9fb3b2ad81e22a572e09ae61d290b05	-	oui	lignes	17d8569
+fixture	py_rows/17d8569/execve.parquet	rust-version/tests/py_rows/17d8569/execve.parquet	parquet	2504	38fa9d81afa9d7355dca12142cf13af32abcd9030eaf7f974a956543f10829b2	-	oui	lignes	17d8569
+fixture	py_rows/17d8569/send_data.parquet	rust-version/tests/py_rows/17d8569/send_data.parquet	parquet	4411	711153cfb12e7e3db472806d9bce4fbade4958f1e2d00a1837efb0fa0cdeaf1a	-	oui	lignes	17d8569
+fixture	py_rows/22e4a57/connect.parquet	rust-version/tests/py_rows/22e4a57/connect.parquet	parquet	4156	850289b90277abef85b3710264848415977b505ef7eba6ffea2fd401083c94d7	-	oui	lignes	22e4a57
+fixture	py_rows/22e4a57/dns_query.parquet	rust-version/tests/py_rows/22e4a57/dns_query.parquet	parquet	3779	5d6048321f4f413679014b9fcc38f11ab6af35f6a2133274868b2683c54f1f77	-	oui	lignes	22e4a57
+fixture	py_rows/22e4a57/execve.parquet	rust-version/tests/py_rows/22e4a57/execve.parquet	parquet	3410	d674d9b2c9cb644e7bac3a0a29376d54005a82494995d4cacd9134cfddc9578c	-	oui	lignes	22e4a57
+fixture	py_rows/22e4a57/mmap_exec.parquet	rust-version/tests/py_rows/22e4a57/mmap_exec.parquet	parquet	3039	ebd54e9b2d8f719cfcb74574d1ab71b2dca0d6c29aafab5e81e4447cd90c79a7	-	oui	lignes	22e4a57
+fixture	py_rows/22e4a57/send_data.parquet	rust-version/tests/py_rows/22e4a57/send_data.parquet	parquet	15915	410f03d9cb7d3dcdacb6d2d576fb74d2102b5509150149c238e0fbc08bcd7816	-	oui	lignes	22e4a57
+fixture	py_rows/233e297/connect.parquet	rust-version/tests/py_rows/233e297/connect.parquet	parquet	3906	5634b3ab8c46c4e90117603860c3094068d296bea8ee30d1a527ea3b525e2b5a	-	oui	lignes	233e297
+fixture	py_rows/233e297/dns_query.parquet	rust-version/tests/py_rows/233e297/dns_query.parquet	parquet	3279	b97ebe0bb01cddccf985b66304efca4eb917966c85e978fd07a3061301ddb49e	-	oui	lignes	233e297
+fixture	py_rows/233e297/execve.parquet	rust-version/tests/py_rows/233e297/execve.parquet	parquet	2302	b5c6d072c581abf448f35fd70d377ea169c63c68fddb4fffb0d38b583a2fea3e	-	oui	lignes	233e297
+fixture	py_rows/233e297/send_data.parquet	rust-version/tests/py_rows/233e297/send_data.parquet	parquet	4055032	17b4f94e22576fc1327e61d3336d91c589c2f5346f7dc9057d8f972406237acb	-	oui	lignes	233e297
+fixture	py_rows/44c21f9/connect.parquet	rust-version/tests/py_rows/44c21f9/connect.parquet	parquet	4027	1a036614b301bbedf87383b45960f047806b5438064fdff88762d1f32be856de	-	oui	lignes	44c21f9
+fixture	py_rows/44c21f9/dns_query.parquet	rust-version/tests/py_rows/44c21f9/dns_query.parquet	parquet	4157	c0877afef6eaa1e479ab36eb69ccbe17482dc478c23464bb76c0701d4bd817a8	-	oui	lignes	44c21f9
+fixture	py_rows/44c21f9/execve.parquet	rust-version/tests/py_rows/44c21f9/execve.parquet	parquet	2302	6ba52df6c00e36e19a3f2bb561805caaa4b25c9d39eeeb24d99061b060615d0f	-	oui	lignes	44c21f9
+fixture	py_rows/44c21f9/send_data.parquet	rust-version/tests/py_rows/44c21f9/send_data.parquet	parquet	538113	230f62aa17032c86299873620d307165e3618151730640025e1b4a7cbbc892b2	-	oui	lignes	44c21f9
+fixture	py_rows/6420f5d/connect.parquet	rust-version/tests/py_rows/6420f5d/connect.parquet	parquet	3707	37d89975e234e1463a53953b5e19ee344368cd65e30b2adc8400cf941b058507	-	oui	lignes	6420f5d
+fixture	py_rows/6420f5d/dns_query.parquet	rust-version/tests/py_rows/6420f5d/dns_query.parquet	parquet	4172	c1d2f3dc1bbc8856ad6545c14a6c262b8326d6818d6bf5062936ba41da7e3000	-	oui	lignes	6420f5d
+fixture	py_rows/6420f5d/execve.parquet	rust-version/tests/py_rows/6420f5d/execve.parquet	parquet	2302	a23079a52192ca33fc110d4c8700de6360a00ae6409fcab8381a55362ebcbb96	-	oui	lignes	6420f5d
+fixture	py_rows/6420f5d/send_data.parquet	rust-version/tests/py_rows/6420f5d/send_data.parquet	parquet	4397	9ccefcabffa72587743c93dab1549b84d61918eac5788305bd9b8da918283158	-	oui	lignes	6420f5d
+fixture	py_rows/6ebf51d/connect.parquet	rust-version/tests/py_rows/6ebf51d/connect.parquet	parquet	3711	df871c7b948149912e040b7ed270eb60bce8f5b6ab2d3aa1af42c5886166ca7a	-	oui	lignes	6ebf51d
+fixture	py_rows/6ebf51d/dns_query.parquet	rust-version/tests/py_rows/6ebf51d/dns_query.parquet	parquet	4160	a3c0f3df27ff17bda584fa8d2bb2a438aff3be6038b9307c939801a01565d94f	-	oui	lignes	6ebf51d
+fixture	py_rows/6ebf51d/execve.parquet	rust-version/tests/py_rows/6ebf51d/execve.parquet	parquet	2505	b597be24bb242de83be7e7bd5b14b4f09c65019e4ece199fb7c6205ebb8b27cc	-	oui	lignes	6ebf51d
+fixture	py_rows/6ebf51d/send_data.parquet	rust-version/tests/py_rows/6ebf51d/send_data.parquet	parquet	4394	9df03a7b84d3ded69fa9de4c303741d3e0073664dfe67704ab210153144562ba	-	oui	lignes	6ebf51d
+fixture	py_rows/713b699/connect.parquet	rust-version/tests/py_rows/713b699/connect.parquet	parquet	3681	536bafe3e4fb43469b00fde7aadf6a710082b9385d106e239fccb9407f2ae4f5	-	oui	lignes	713b699
+fixture	py_rows/713b699/dns_query.parquet	rust-version/tests/py_rows/713b699/dns_query.parquet	parquet	4185	ad24dc8f8d64f8a96b98ce59c35b5e9404d84248e73e7bbe24e881b91220349e	-	oui	lignes	713b699
+fixture	py_rows/713b699/execve.parquet	rust-version/tests/py_rows/713b699/execve.parquet	parquet	2302	5d7e92813f21f2b87e8cf00bac7db8cd08d566d4133abc08dd96dd29504d3e49	-	oui	lignes	713b699
+fixture	py_rows/713b699/send_data.parquet	rust-version/tests/py_rows/713b699/send_data.parquet	parquet	4366	c3475a36ac2bf90396960c289878b3c5c2c5fd31cc9a28ba58466e817eaebfa7	-	oui	lignes	713b699
+fixture	py_rows/776ea63/connect.parquet	rust-version/tests/py_rows/776ea63/connect.parquet	parquet	3759	2e6e601885188f9aff51f49be11d49254f9f8bf4ef5841786d576b99429e3ad5	-	oui	lignes	776ea63
+fixture	py_rows/776ea63/dns_query.parquet	rust-version/tests/py_rows/776ea63/dns_query.parquet	parquet	4201	14ef06071861585255f0b1ede4764260125e698a3af6da68a29e7b45429b6676	-	oui	lignes	776ea63
+fixture	py_rows/776ea63/execve.parquet	rust-version/tests/py_rows/776ea63/execve.parquet	parquet	2302	3d4df3862f9bd0d24fe62c74d68741d7e2a5c4e725c254c747acd1bcd7b45a0a	-	oui	lignes	776ea63
+fixture	py_rows/776ea63/send_data.parquet	rust-version/tests/py_rows/776ea63/send_data.parquet	parquet	4412	e37d893ea3d9dcc7be63cb518c5712ce475c15f468b2ba2578e3ccc1d4f93e27	-	oui	lignes	776ea63
+fixture	py_rows/9e70725/connect.parquet	rust-version/tests/py_rows/9e70725/connect.parquet	parquet	3845	6d786f1b0b63638d0f1bcba02314cba220603cf5998e5cea6d47b7e1bd150aa0	-	oui	lignes	9e70725
+fixture	py_rows/9e70725/dns_query.parquet	rust-version/tests/py_rows/9e70725/dns_query.parquet	parquet	4155	858d9d563123204c8594ccc6fd96f61f851b27f8e821596066914593f4c541fa	-	oui	lignes	9e70725
+fixture	py_rows/9e70725/execve.parquet	rust-version/tests/py_rows/9e70725/execve.parquet	parquet	2302	293db0062dc0d0cec634e82091c845008f1cc3b24906657c327e2d90cee6fbae	-	oui	lignes	9e70725
+fixture	py_rows/9e70725/send_data.parquet	rust-version/tests/py_rows/9e70725/send_data.parquet	parquet	4415	63b1f6a5247ce2b3ee4432f17fa01ca5626cc2227fd56517f08c302652d97fb1	-	oui	lignes	9e70725
+fixture	py_rows/ad69790/connect.parquet	rust-version/tests/py_rows/ad69790/connect.parquet	parquet	3792	5804660ad1a96d47710bab2ca44bc2ed31f983e71b96c97a6d7fa2f608c6ee19	-	oui	lignes	ad69790
+fixture	py_rows/ad69790/dns_query.parquet	rust-version/tests/py_rows/ad69790/dns_query.parquet	parquet	4171	51e00a2d1373f704e62df8402ee8a0dd65507e940874b973269415bd881eaa2e	-	oui	lignes	ad69790
+fixture	py_rows/ad69790/execve.parquet	rust-version/tests/py_rows/ad69790/execve.parquet	parquet	2302	e6d3d103dab36ac297428e954889c0d372cf7a69d4cda37525014fa990e35c80	-	oui	lignes	ad69790
+fixture	py_rows/ad69790/send_data.parquet	rust-version/tests/py_rows/ad69790/send_data.parquet	parquet	4484	95200cbd00c2d1f8f9f75f23fd3d6cbdf28abf157664a18e8b29742760fba167	-	oui	lignes	ad69790
+fixture	py_rows/b87ad7d/connect.parquet	rust-version/tests/py_rows/b87ad7d/connect.parquet	parquet	3713	3aeedf42c90c2724313d0e5f946aca490505394fad8a04eb51ce12ac3d9b2ac6	-	oui	lignes	b87ad7d
+fixture	py_rows/b87ad7d/dns_query.parquet	rust-version/tests/py_rows/b87ad7d/dns_query.parquet	parquet	4178	4d39f93bda9830b3e4da3a871f52f22f7fc27a602fccee22a3e9d55dc05df616	-	oui	lignes	b87ad7d
+fixture	py_rows/b87ad7d/execve.parquet	rust-version/tests/py_rows/b87ad7d/execve.parquet	parquet	2302	927a5de06eb61043e099f75b6fcc54bf01805039cc3663b8287eb864efac0d6b	-	oui	lignes	b87ad7d
+fixture	py_rows/b87ad7d/send_data.parquet	rust-version/tests/py_rows/b87ad7d/send_data.parquet	parquet	4397	c331025c4793f6fc66f81e1fcfd898faf879c3e89d5e5aff4abf303002ef126a	-	oui	lignes	b87ad7d
+fixture	py_rows/d7df995/connect.parquet	rust-version/tests/py_rows/d7df995/connect.parquet	parquet	3828	6cf37f781ef926ae548d6d5910374ffa6fbefb2b78ed88fa6731f724602ba80d	-	oui	lignes	d7df995
+fixture	py_rows/d7df995/dns_query.parquet	rust-version/tests/py_rows/d7df995/dns_query.parquet	parquet	4239	0a3b32bc4898fd844cd024788e94a67336c338de3100d32f315db8a6cf90e2f3	-	oui	lignes	d7df995
+fixture	py_rows/d7df995/execve.parquet	rust-version/tests/py_rows/d7df995/execve.parquet	parquet	2302	3ea2f10f478567118f9296931228285de732d1aa1cc5e298b9e8102b53184a64	-	oui	lignes	d7df995
+fixture	py_rows/d7df995/send_data.parquet	rust-version/tests/py_rows/d7df995/send_data.parquet	parquet	4430	7b86ff052da8b6ed9b7639ed633920d7d2d74b1b07de8ba8f25a22f668672cc4	-	oui	lignes	d7df995
+fixture	py_rows/e27571a/connect.parquet	rust-version/tests/py_rows/e27571a/connect.parquet	parquet	3786	4eca57ea978dcebbd9cd48a3403b7d6d2387628994030000ca14feb45886be77	-	oui	lignes	e27571a
+fixture	py_rows/e27571a/dns_query.parquet	rust-version/tests/py_rows/e27571a/dns_query.parquet	parquet	4178	37d4ec7640bc335ef172add77e50fdaf0c185a155a3b189ff1fb2d84908d0c24	-	oui	lignes	e27571a
+fixture	py_rows/e27571a/execve.parquet	rust-version/tests/py_rows/e27571a/execve.parquet	parquet	2535	919bd0fe0cd6e6058d91a42c56fc72c905a472ec722bfe386270e9d7ce232bf8	-	oui	lignes	e27571a
+fixture	py_rows/e27571a/send_data.parquet	rust-version/tests/py_rows/e27571a/send_data.parquet	parquet	4549	b13458ae9ea45a6caa3bddaea0992740919431a9a4818e7777e1896e6de89c03	-	oui	lignes	e27571a
+fixture	py_rows/e59dd13/connect.parquet	rust-version/tests/py_rows/e59dd13/connect.parquet	parquet	4307	393c72e90d199c0df93c9a93034ecd0610dec9afb22447bcf3a3c700b1763c76	-	oui	lignes	e59dd13
+fixture	py_rows/e59dd13/dns_query.parquet	rust-version/tests/py_rows/e59dd13/dns_query.parquet	parquet	3482	912debdc1aab23caca8d0a8244dad76e11ed8023ba76e9e4c99c6173e6ab9119	-	oui	lignes	e59dd13
+fixture	py_rows/e59dd13/execve.parquet	rust-version/tests/py_rows/e59dd13/execve.parquet	parquet	2302	0d4c110ccf51be119ab03e89a0cf1016dbf02e51c8f1f91d18b580e4898b546d	-	oui	lignes	e59dd13
+fixture	py_rows/e59dd13/send_data.parquet	rust-version/tests/py_rows/e59dd13/send_data.parquet	parquet	4464	ada0bc2bfac1cbce186a50fea72587d9e74508ae8874951e8f74f8d367af0955	-	oui	lignes	e59dd13
+fixture	py_rows/events.log/connect.parquet	rust-version/tests/py_rows/events.log/connect.parquet	parquet	4623	26b246e5a90b603b5e62a1c1d18ff292be096df41f3d9c9880fa1f83eb4cf398	-	oui	lignes	events.log
+fixture	py_rows/events.log/send_data.parquet	rust-version/tests/py_rows/events.log/send_data.parquet	parquet	23140	1aab1fa63f3f905cd961c9555e95b1436b60313d633835c893a44766ae6863dc	-	oui	lignes	events.log
+fixture	py_rows/eventsreg/connect.parquet	rust-version/tests/py_rows/eventsreg/connect.parquet	parquet	4715	74dc680463f24b60e02ab50cfd9e2fc16e8936dba32220711af204a60d5aae99	-	oui	lignes	eventsreg
+fixture	py_rows/eventsreg/send_data.parquet	rust-version/tests/py_rows/eventsreg/send_data.parquet	parquet	5418	b198abbf3a21755e148ccd36f028d8e70466ce5da6ed6998926492c3d9fc9295	-	oui	lignes	eventsreg
+fixture	py_rows/fa0defd/connect.parquet	rust-version/tests/py_rows/fa0defd/connect.parquet	parquet	3702	a2814e7bf757761b3bf74b437a42e9555c204dc9872a3025c770cf53fbf43492	-	oui	lignes	fa0defd
+fixture	py_rows/fa0defd/execve.parquet	rust-version/tests/py_rows/fa0defd/execve.parquet	parquet	3176	f7cc7134e6af07eedb93a3f413cf3d0e4135701ef44f87f42ba1ac88ae4627dc	-	oui	lignes	fa0defd
+fixture	py_rows/fa0defd/send_data.parquet	rust-version/tests/py_rows/fa0defd/send_data.parquet	parquet	4405	0a67e605df2d4b1e3626d22a31a78a79103284362fa708ed038d07165bf01550	-	oui	lignes	fa0defd
+attente	nb_sources_attendues	-	-	-	18	-	oui	convergence,lignes	cles de py_all_refs.json
+attente	nb_sources_avec_entree	-	-	-	18	-	oui	convergence,lignes	miroirs nommes par le sha complet de la source
+attente	nb_cas_readme	-	-	-	214	-	oui	cli,report,truth	cas de readme_gt.json
+attente	nb_sources_readme	-	-	-	3	-	oui	cli,report,truth	identifiants de source des cas README
+attente	nb_sources_bruit	-	-	-	3	-	oui	bruit	cles de noise_refs.json
+attente	nb_familles_agregats	-	-	-	10	-	oui	convergence,lignes	familles d'agregats par source
+attente	nb_fichiers_lignes	-	-	-	68	-	oui	lignes	fichiers de py_rows/
+attente	nb_paires_testees_lignes	-	-	-	180	-	oui	lignes	paires Rust/Python de lignes de detection
+attente	nb_entrees_non_suivies	-	-	-	0	-	oui	bruit,cli,config,convergence,gt_audit,gt_manifeste,lignes,parite,parite_contredit,report,truth	entrees absentes d'un clone propre
+attente	nb_fixtures_mortes	-	-	-	0	-	oui	bruit,cli,config,convergence,gt_audit,gt_manifeste,lignes,parite,parite_contredit,report,truth	toute fixture a un lecteur identifie

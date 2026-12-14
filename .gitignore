@@ -17,13 +17,44 @@ sessions/
 themes/
 ./kunai_tpot
 
-# Fixture genereee des DataFrames de detection Python (tests/gen_py_rows.py)
-rust-version/tests/py_rows/
+# CORPUS DE PREUVE OBLIGATOIRE — la regle generale `*.parquet`, `*.gz`, `*.log`
+# plus haut interdirait ces fichiers, mais sans blob git leur sha256 ne prouve
+# rien : ils peuvent etre remplaces, supprimes ou absent d'un clone propre sans
+# aucune trace. Un clone propre doit pouvoir jouer la preuve obligatoire
+# complete, donc ces entrees sont contractuelles et explicitement exceptees ici
+# (pas de `git add -f` silencieux, qui survivrait ni a un `git clean` ni a une
+# relecture du depot).
 
-# MIROIR CONTRACTUEL des sources de la verite terrain README. `*.gz` est ignore
-# plus haut (donnees volumineuses), mais ce fichier-la est la preuve d'une
-# source trop lourde pour git : sans blob git, son sha256 ne prouve rien et il
-# peut etre remplace sans trace. Des lors il DOIT etre versionne. L'exclusion
-# est ecrite ici au lieu d'un `git add -f` silencieux, pour que la regle survive
-# a un `git clean` et a un nouveau clonage.
+# Verite terrain des lignes de detection (fixture GENEEE par
+# rust-version/tests/gen_py_rows.py). Elle est generee, et versionnee quand
+# meme : c'est ce qui permet a un clone sans Python ni Polars de verifier
+# quand meme chaque ligne contre le resultat Python de reference, et a
+# `check_manifeste_preuves.py` de signaler toute divergence entre le corpus
+# genere ici et le corpus attendu.
+!rust-version/tests/py_rows/
+!rust-version/tests/py_rows/**/
+!rust-version/tests/py_rows/*.json
+!rust-version/tests/py_rows/**/*.parquet
+
+# MIROIRS CONTRACTUELS des sources de la verite terrain. Un exemplaire de
+# source trop lourd pour etre rejoue a la main est versionne compresse, dans un
+# repertoire nomme par la cle du contrat (sha256 complet de la source pour les
+# sources ngsoti, nom de source pour les deux autres).
+#
+# LA REIGNE EST D'ABORD SUR LE REPERTOIRE LUI-MEME : git ne descend pas dans un
+# repertoire qu'il a decide d'ignorer, donc une negation portee seulement sur le
+# fichier ne suffit pas. C'est ce qui a fait echouer silencieusement le miroir
+# `sources_preuves/events.log/` : le nom du repertoire `events.log` est capture
+# par la regle `*.log` du debut de ce fichier, et le fichier `.gz` a
+# l'interieur etait inaccessible sans un `git add -f` manuel. Reintegrer
+# l'arborescence complete rend la regle independante du nom de la cle.
+!rust-version/tests/readme_gt_sources/
+!rust-version/tests/readme_gt_sources/*/
 !rust-version/tests/readme_gt_sources/**/*.gz
+!rust-version/tests/sources_preuves/
+!rust-version/tests/sources_preuves/*/
+!rust-version/tests/sources_preuves/**/*
+
+# Le manifeste des preuves est un .tsv (jamais ignore), mais sa presence est
+# rappelee ici parce que c'est lui qui enumere toutes les lignes ci-dessus.
+!rust-version/tests/preuve_manifest.tsv

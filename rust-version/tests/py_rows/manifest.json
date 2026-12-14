@@ -1,0 +1,3606 @@
+{
+  "15e6723": {
+    "bpf_prog_load": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "connect": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 28
+    },
+    "dns_query": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "query",
+        "response",
+        "dns_server_ip",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 2
+    },
+    "execve": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 1
+    },
+    "file_create": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "ioc": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ioc_type",
+        "ioc_value",
+        "ioc_severity",
+        "ioc_source",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "kill": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "mmap_exec": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "mapped_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "prctl": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "option",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "send_data": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "data_size",
+        "data_entropy",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Int64",
+        "Float64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 9286
+    }
+  },
+  "17d8569": {
+    "bpf_prog_load": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "connect": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 10
+    },
+    "dns_query": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "query",
+        "response",
+        "dns_server_ip",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 2
+    },
+    "execve": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 3
+    },
+    "file_create": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "ioc": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ioc_type",
+        "ioc_value",
+        "ioc_severity",
+        "ioc_source",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "kill": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "mmap_exec": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "mapped_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "prctl": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "option",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "send_data": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "data_size",
+        "data_entropy",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Int64",
+        "Float64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 6
+    }
+  },
+  "22e4a57": {
+    "bpf_prog_load": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ksym",
+        "prog_type_name",
+        "tag",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "connect": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "src_ip",
+        "dst_ip",
+        "dst_port",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 10
+    },
+    "dns_query": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "query",
+        "response",
+        "dns_server_ip",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 4
+    },
+    "execve": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 14
+    },
+    "file_create": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "ioc": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ioc_type",
+        "ioc_value",
+        "ioc_severity",
+        "ioc_source",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "kill": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "target_task_name",
+        "target_task_pid",
+        "signal",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "mmap_exec": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "mapped_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 3
+    },
+    "prctl": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "option",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "send_data": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "src_ip",
+        "dst_ip",
+        "dst_port",
+        "data_size",
+        "data_entropy",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "Int64",
+        "Float64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 807
+    }
+  },
+  "233e297": {
+    "bpf_prog_load": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "connect": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 25
+    },
+    "dns_query": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "query",
+        "response",
+        "dns_server_ip",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 1
+    },
+    "execve": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 1
+    },
+    "file_create": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "ioc": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ioc_type",
+        "ioc_value",
+        "ioc_severity",
+        "ioc_source",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "kill": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "mmap_exec": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "mapped_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "prctl": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "option",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "send_data": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "data_size",
+        "data_entropy",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Int64",
+        "Float64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 307401
+    }
+  },
+  "44c21f9": {
+    "bpf_prog_load": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "connect": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 32
+    },
+    "dns_query": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "query",
+        "response",
+        "dns_server_ip",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 2
+    },
+    "execve": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 1
+    },
+    "file_create": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "ioc": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ioc_type",
+        "ioc_value",
+        "ioc_severity",
+        "ioc_source",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "kill": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "mmap_exec": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "mapped_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "prctl": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "option",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "send_data": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "data_size",
+        "data_entropy",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Int64",
+        "Float64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 40926
+    }
+  },
+  "6420f5d": {
+    "bpf_prog_load": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "connect": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 7
+    },
+    "dns_query": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "query",
+        "response",
+        "dns_server_ip",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 2
+    },
+    "execve": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 1
+    },
+    "file_create": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "ioc": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ioc_type",
+        "ioc_value",
+        "ioc_severity",
+        "ioc_source",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "kill": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "mmap_exec": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "mapped_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "prctl": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "option",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "send_data": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "data_size",
+        "data_entropy",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Int64",
+        "Float64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 6
+    }
+  },
+  "6ebf51d": {
+    "bpf_prog_load": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "connect": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 7
+    },
+    "dns_query": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "query",
+        "response",
+        "dns_server_ip",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 2
+    },
+    "execve": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 3
+    },
+    "file_create": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "ioc": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ioc_type",
+        "ioc_value",
+        "ioc_severity",
+        "ioc_source",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "kill": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "mmap_exec": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "mapped_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "prctl": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "option",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "send_data": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "data_size",
+        "data_entropy",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Int64",
+        "Float64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 6
+    }
+  },
+  "713b699": {
+    "bpf_prog_load": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ksym",
+        "prog_type_name",
+        "tag",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "connect": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 5
+    },
+    "dns_query": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "query",
+        "response",
+        "dns_server_ip",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 2
+    },
+    "execve": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 1
+    },
+    "file_create": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "ioc": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ioc_type",
+        "ioc_value",
+        "ioc_severity",
+        "ioc_source",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "kill": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "mmap_exec": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "mapped_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "prctl": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "option",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "send_data": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "data_size",
+        "data_entropy",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Int64",
+        "Float64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 3
+    }
+  },
+  "776ea63": {
+    "bpf_prog_load": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "connect": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 10
+    },
+    "dns_query": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "query",
+        "response",
+        "dns_server_ip",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 2
+    },
+    "execve": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 1
+    },
+    "file_create": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "ioc": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ioc_type",
+        "ioc_value",
+        "ioc_severity",
+        "ioc_source",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "kill": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "mmap_exec": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "mapped_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "prctl": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "option",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "send_data": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "data_size",
+        "data_entropy",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Int64",
+        "Float64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 6
+    }
+  },
+  "9e70725": {
+    "bpf_prog_load": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "connect": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 17
+    },
+    "dns_query": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "query",
+        "response",
+        "dns_server_ip",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 2
+    },
+    "execve": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 1
+    },
+    "file_create": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "ioc": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ioc_type",
+        "ioc_value",
+        "ioc_severity",
+        "ioc_source",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "kill": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "mmap_exec": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "mapped_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "prctl": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "option",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "send_data": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "data_size",
+        "data_entropy",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Int64",
+        "Float64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 6
+    }
+  },
+  "ad69790": {
+    "bpf_prog_load": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "connect": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 10
+    },
+    "dns_query": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "query",
+        "response",
+        "dns_server_ip",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 2
+    },
+    "execve": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 1
+    },
+    "file_create": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "ioc": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ioc_type",
+        "ioc_value",
+        "ioc_severity",
+        "ioc_source",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "kill": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "mmap_exec": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "mapped_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "prctl": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "option",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "send_data": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "data_size",
+        "data_entropy",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Int64",
+        "Float64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 7
+    }
+  },
+  "b87ad7d": {
+    "bpf_prog_load": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "connect": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 7
+    },
+    "dns_query": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "query",
+        "response",
+        "dns_server_ip",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 2
+    },
+    "execve": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 1
+    },
+    "file_create": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "ioc": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ioc_type",
+        "ioc_value",
+        "ioc_severity",
+        "ioc_source",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "kill": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "mmap_exec": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "mapped_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "prctl": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "option",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "send_data": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "data_size",
+        "data_entropy",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Int64",
+        "Float64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 6
+    }
+  },
+  "d7df995": {
+    "bpf_prog_load": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "connect": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 11
+    },
+    "dns_query": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "query",
+        "response",
+        "dns_server_ip",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 4
+    },
+    "execve": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 1
+    },
+    "file_create": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "ioc": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ioc_type",
+        "ioc_value",
+        "ioc_severity",
+        "ioc_source",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "kill": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "mmap_exec": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "mapped_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "prctl": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "option",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "send_data": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "data_size",
+        "data_entropy",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Int64",
+        "Float64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 7
+    }
+  },
+  "e27571a": {
+    "bpf_prog_load": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "connect": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 10
+    },
+    "dns_query": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "query",
+        "response",
+        "dns_server_ip",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 2
+    },
+    "execve": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 3
+    },
+    "file_create": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "ioc": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ioc_type",
+        "ioc_value",
+        "ioc_severity",
+        "ioc_source",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "kill": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "mmap_exec": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "mapped_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "prctl": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "option",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "send_data": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "data_size",
+        "data_entropy",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Int64",
+        "Float64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 9
+    }
+  },
+  "e59dd13": {
+    "bpf_prog_load": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "connect": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 70
+    },
+    "dns_query": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "query",
+        "response",
+        "dns_server_ip",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 2
+    },
+    "execve": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 1
+    },
+    "file_create": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "ioc": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ioc_type",
+        "ioc_value",
+        "ioc_severity",
+        "ioc_source",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "kill": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "mmap_exec": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "mapped_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "prctl": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "option",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "send_data": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "data_size",
+        "data_entropy",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Int64",
+        "Float64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 10
+    }
+  },
+  "events.log": {
+    "bpf_prog_load": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ksym",
+        "prog_type_name",
+        "tag",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "connect": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "src_ip",
+        "dst_ip",
+        "dst_port",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 1
+    },
+    "dns_query": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "query",
+        "response",
+        "dns_server_ip",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "execve": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "file_create": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "main_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "ioc": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ioc_type",
+        "ioc_value",
+        "ioc_severity",
+        "ioc_source",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "kill": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "target_task_name",
+        "target_task_pid",
+        "signal",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "mmap_exec": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "mapped_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "prctl": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "option",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "send_data": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "src_ip",
+        "dst_ip",
+        "dst_port",
+        "data_size",
+        "data_entropy",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "Int64",
+        "Float64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 1427
+    }
+  },
+  "eventsreg": {
+    "bpf_prog_load": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ksym",
+        "prog_type_name",
+        "tag",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "connect": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "src_ip",
+        "dst_ip",
+        "dst_port",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 1
+    },
+    "dns_query": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "query",
+        "response",
+        "dns_server_ip",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "execve": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "file_create": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "main_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "ioc": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ioc_type",
+        "ioc_value",
+        "ioc_severity",
+        "ioc_source",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "kill": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "target_task_name",
+        "target_task_pid",
+        "signal",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "mmap_exec": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "mapped_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "prctl": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "option",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "send_data": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "src_ip",
+        "dst_ip",
+        "dst_port",
+        "data_size",
+        "data_entropy",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "Int64",
+        "Float64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 25
+    }
+  },
+  "fa0defd": {
+    "bpf_prog_load": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "connect": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 7
+    },
+    "dns_query": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "execve": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 3
+    },
+    "file_create": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "ioc": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "ioc_type",
+        "ioc_value",
+        "ioc_severity",
+        "ioc_source",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "kill": {
+      "cols": [
+        "utc_time"
+      ],
+      "dtypes": [
+        "String"
+      ],
+      "rows": 0
+    },
+    "mmap_exec": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "mapped_path",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "prctl": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "option",
+        "arg2",
+        "arg3",
+        "arg4",
+        "arg5",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "rows": 0
+    },
+    "send_data": {
+      "cols": [
+        "utc_time",
+        "task_name",
+        "task_pid",
+        "command_line",
+        "dst_ip",
+        "dst_port",
+        "data_size",
+        "data_entropy",
+        "dst_public",
+        "fqdn",
+        "evidence"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "Int64",
+        "String",
+        "String",
+        "Int64",
+        "Int64",
+        "Float64",
+        "Boolean",
+        "String",
+        "String"
+      ],
+      "rows": 6
+    }
+  }
+}
