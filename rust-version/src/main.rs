@@ -12,16 +12,18 @@
 //!   -p, --profile <csv>      fonctions local_cfg actives (défaut all)
 //!   -N, --no-noise           supprime le bruit système bénin
 //!   -I, --ioc <fichier>      IOC MISP (JSONL) pour la famille ioc
+//!   -x, --explore            affichage dataframe ; repli head(num) en Rust
+//!                            (pas d'équivalent TUI de DataFrame.explore())
 //!   --infer-schema <N>       lignes d'inférence du schéma (défaut 200000)
 //!   --no-json                n'écrit que le markdown (pas de .json)
-//!   --no-convert             désactive la conversion auto gz/jsonl->parquet
-//!   --force-convert          reconvertit même si le cache parquet est à jour
-//!   --cache-dir <dir>        répertoire des parquets de conversion
+//!   --no-convert             SANS EFFET : le scan lit le ndjson en lazy
+//!   --force-convert          SANS EFFET : pas de cycle conversion/cache
+//!   --cache-dir <dir>        SANS EFFET : pas de cycle conversion/cache
 //!
 //! Le nom du rapport de scan n'est pas configurable : comme dans le Python, il
 //! est dérivé des compteurs (nukunai_connect1_send_data1427.md par exemple) et
 //! écrit dans un répertoire scanresult<horodatage>/. `-o, --output` n'existe
-//! que pour `to-parquet`, miroir de kunai_to_parquet.py.
+//! que pour `to-parquet`, miroir de kunai_py_to_parquet.py.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -35,10 +37,33 @@ use nukunai_rust::{cfg, engine, load, report};
 const REGISTRY_DIR: &str =
     "/run/media/pouchou/SSD2T/ips-ids-siem-pcaps/kunai/kunai_registry/kunai";
 
+/// Erreur d'usage de la ligne de commande (option inconnue, valeur manquante
+/// ou invalide) : miroir d'argparse, qui affiche l'erreur sur stderr et sort
+/// avec le code 2 (et non 1). Les autres erreurs (I/O, polars) restent des
+/// erreurs fatales en code 1.
+#[derive(Debug)]
+struct UsageError(String);
+
+impl std::fmt::Display for UsageError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for UsageError {}
+
 fn main() {
     if let Err(e) = run() {
+        // Miroir d'argparse : une erreur d'usage de la ligne de commande
+        // (option inconnue, valeur manquante ou invalide) sort avec le code 2 ;
+        // les autres erreurs (I/O, polars) restent des erreurs fatales en 1.
+        let code = if e.downcast_ref::<UsageError>().is_some() {
+            2
+        } else {
+            1
+        };
         eprintln!("erreur: {e:#}");
-        std::process::exit(1);
+        std::process::exit(code);
     }
 }
 
@@ -63,20 +88,29 @@ fn help_text() -> String {
          -p, --profile <csv>      fonctions local_cfg actives: 'dns,network' [défaut: all]\n\
          -N, --no-noise           supprime le bruit système bénin\n\
          -I, --ioc <fichier>      IOC MISP (JSONL) pour la famille ioc [défaut: misp.iocs]\n\
+         -x, --explore            affichage dataframe interactif ; repli head(num)\n\
+                                  en Rust (pas d'équivalent TUI de\n\
+                                  DataFrame.explore() en Polars) : le flag est\n\
+                                  accepté, le rendu console est identique\n\
          --infer-schema <N>       lignes d'inférence du schéma [défaut: 200000]\n\
          --no-json                n'écrit que le markdown (pas de .json)\n\
-         --no-convert             désactive la conversion auto gz/jsonl->parquet\n\
-         --force-convert          reconvertit même si le cache parquet est à jour\n\
-         --cache-dir <dir>        répertoire des parquets de conversion\n\
+         --no-convert             SANS EFFET ici : le scan Rust lit le ndjson en\n\
+                                  lazy, il n'y a pas de conversion\n\
+                                  gz/jsonl->parquet\n\
+         --force-convert          SANS EFFET ici : pas de cycle conversion/cache\n\
+         --cache-dir <dir>        SANS EFFET ici : pas de cycle conversion/cache\n\
          -h, --help               afficher cette aide\n\n\
      Nom de sortie du scan : non configurable, dérivé des compteurs\n\
      (nukunai_connect1_send_data1427.md) dans scanresult<horodatage>/,\n\
      comme dans le Python. `-o, --output` ne s'applique qu'à to-parquet.\n\n\
-     to-parquet OPTIONS (miroir kunai_to_parquet.py):\n\
+     Supplément Rust (absent des références) : chaque option à valeur accepte\n\
+     aussi la forme `--opt=valeur` (ex. `--family=connect`, `--num=5`).\n\n\
+     to-parquet OPTIONS (miroir kunai_py_to_parquet.py):\n\
          --infer-schema <N>       [défaut: 200000]\n\
          --eager                  conversion eager (6x plus rapide, très RAM)\n\
          --noflat                 ne pas aplatir data/info\n\
-         -o, --output <fichier>   nom exact du parquet de sortie\n"
+         -o, --output <fichier>   nom exact du parquet de sortie (alias court\n\
+                                  Rust ; le Python/nushell n'ont que --output)\n"
         .to_string()
 }
 
@@ -117,24 +151,37 @@ fn parse_scan_args(argv: &[String]) -> Result<ScanArgs> {
         let next = |it: &mut std::iter::Peekable<std::slice::Iter<String>>| -> Result<String> {
             it.next()
                 .cloned()
-                .context("option sans valeur")
+                .ok_or_else(|| UsageError("option sans valeur".to_string()).into())
         };
         match arg.as_str() {
             "-f" | "--family" => a.family = next(&mut it)?,
-            "-n" | "--num" => a.num = next(&mut it)?.parse()?,
+            "-n" | "--num" => a.num = parse_opt_int(&next(&mut it)?, "--num")?,
             "-p" | "--profile" => a.profile = next(&mut it)?,
             "-N" | "--no-noise" => a.no_noise = true,
             "-I" | "--ioc" => a.ioc = next(&mut it)?,
-            "--infer-schema" => a.infer_schema = next(&mut it)?.parse()?,
+            "--infer-schema" => a.infer_schema = parse_opt_int(&next(&mut it)?, "--infer-schema")?,
             "--no-json" => a.no_json = true,
             "--no-convert" => a.no_convert = true,
             "--force-convert" => a.force_convert = true,
             "--cache-dir" => a.cache_dir = Some(next(&mut it)?),
+            "-x" | "--explore" => {
+                // -x/--explore : accepté pour la compatibilité de CLI (flag
+                // Python/nushell). Polars Rust n'a pas d'équivalent TUI de
+                // DataFrame.explore() : le rendu est le REPLI du Python,
+                // head(num) (engine.py:973-977). Rien à conserver : le rendu
+                // console ne dépend pas de ce flag.
+            }
+            other if other.starts_with("--explore=") => {
+                // --explore=true/false : supplément Rust (argparse store_true
+                // ne gère pas la forme =valeur). Rendu identique : repli
+                // head(num).
+            }
             other if other.starts_with("--family=") => {
                 a.family = other.trim_start_matches("--family=").to_string()
             }
             other if other.starts_with("--infer-schema=") => {
-                a.infer_schema = other.trim_start_matches("--infer-schema=").parse()?
+                a.infer_schema =
+                    parse_opt_int(other.trim_start_matches("--infer-schema="), "--infer-schema")?
             }
             other if other.starts_with("--profile=") => {
                 a.profile = other.trim_start_matches("--profile=").to_string()
@@ -146,15 +193,24 @@ fn parse_scan_args(argv: &[String]) -> Result<ScanArgs> {
                 a.cache_dir = Some(other.trim_start_matches("--cache-dir=").to_string())
             }
             other if other.starts_with("--num=") => {
-                a.num = other.trim_start_matches("--num=").parse()?
+                a.num = parse_opt_int(other.trim_start_matches("--num="), "--num")?
             }
             other if other.starts_with('-') && other != "-" => {
-                bail!("option inconnue: {other} (voir --help)")
+                return Err(
+                    UsageError(format!("option inconnue: {other} (voir --help)")).into(),
+                );
             }
             _ => a.files.push(arg.clone()),
         }
     }
     Ok(a)
+}
+
+/// Parse un entier d'option. Une valeur invalide est une ERREUR D'USAGE
+/// (code de sortie 2, comme argparse), pas une erreur fatale (code 1).
+fn parse_opt_int(s: &str, opt: &str) -> Result<usize> {
+    s.parse::<usize>()
+        .map_err(|e| UsageError(format!("valeur invalide pour {opt}: {e}")).into())
 }
 
 // =====================================================================
@@ -231,9 +287,13 @@ fn scan_main(argv: &[String]) -> Result<()> {
                 continue;
             }
         }
-        // Conversion auto gz/jsonl -> parquet (sauf --no-convert) : lecture
-        // lazy directe du ndjson (décision portage load.rs), le parquet de
-        // détection reste le chemin rapide pour les gros fichiers.
+        // Le scan Rust lit le fichier en lazy DIRECT (ndjson pour .gz/.jsonl,
+        // scan parquet pour .parquet) : il n'y a PAS de cycle
+        // conversion -> cache parquet -> analyse comme dans le Python/nushell
+        // (décision portage load.rs, écart O3). Les flags --no-convert /
+        // --force-convert / --cache-dir sont donc acceptés pour la
+        // compatibilité de ligne de commande mais SANS EFFET ; `eff_file`
+        // vaut `file` (aucune reconversion n'a lieu).
         let eff_file = file.clone();
         let base = anyhow::Context::with_context(
             load::load_base(
@@ -245,16 +305,36 @@ fn scan_main(argv: &[String]) -> Result<()> {
             || format!("lecture de {}", eff_file.display()),
         )?;
 
-        println!("\x1b[36m┌─ File: {} ───────────────────────┐\x1b[0m", file.display());
+        // Badge HONNÊTE (écart O2) : le port Rust ne convertit jamais, donc on
+        // n'affiche ni "[converted -> ...]" ni "[parquet cache: ...]" (qui
+        // signaleraient un cycle conversion/cache inexistant). On indique le
+        // fichier réellement lu, en lecture directe.
+        let badge = format!("\x1b[33m [lecture directe: {}]\x1b[0m", file.display());
+        println!(
+            "\x1b[36m┌─ File: {}{badge} ───────────────────────┐\x1b[0m",
+            file.display()
+        );
         for fam in &families {
+            // Famille inconnue = ARRET FATAL, au point exact ou le `.nu` meurt
+            // (`show_family` -> `error make`, donc APRES l'en-tete `File:` et
+            // sur la PREMIERE famille demandee). Le code de sortie est 1, comme
+            // `nu`. Le test de la famille ne passe PAS par `detect_family` :
+            // celui-ci est tolérant aux echecs de `collect` (alerte + compteur
+            // a 0, ecart O-trace assume) et transformerait un nom de famille
+            // invente en « 0 alerts », un faux negatif. Ici rien n'est avale.
+            if !engine::famille_connue(fam) {
+                anyhow::bail!("{}", engine::message_famille_inconnue(fam));
+            }
             let df = engine::detect_family(&cfg, &base, fam);
             println!(
                 "\x1b[32m≡≡  Family: {fam}   —  {} alerts\x1b[0m",
                 df.height()
             );
-            if df.height() > 0 && df.height() <= args.num.saturating_mul(1) {
-                println!("{}", df.head(Some(args.num)));
-            } else if df.height() > args.num {
+            // -x/--explore : pas d'équivalent TUI en Polars Rust ; le repli du
+            // Python s'applique (head(num), engine.py:976-977). Les deux
+            // branches head(num) identiques de l'ancien code (height <= num et
+            // height > num) sont fusionnées ici, rendu inchangé.
+            if df.height() > 0 {
                 println!("{}", df.head(Some(args.num)));
             }
             println!();
@@ -321,28 +401,38 @@ fn to_parquet_main(argv: &[String]) -> Result<()> {
     let mut it = argv.iter().peekable();
     while let Some(arg) = it.next() {
         let next = |it: &mut std::iter::Peekable<std::slice::Iter<String>>| -> Result<String> {
-            it.next().cloned().context("option sans valeur")
+            it.next()
+                .cloned()
+                .ok_or_else(|| UsageError("option sans valeur".to_string()).into())
         };
         match arg.as_str() {
-            "--infer-schema" => a.infer_schema = next(&mut it)?.parse()?,
+            "--infer-schema" => a.infer_schema = parse_opt_int(&next(&mut it)?, "--infer-schema")?,
             "--eager" => a.eager = true,
             "--noflat" => a.noflat = true,
             "-o" | "--output" => a.output = Some(next(&mut it)?),
             other if other.starts_with("--infer-schema=") => {
-                a.infer_schema = other.trim_start_matches("--infer-schema=").parse()?
+                a.infer_schema =
+                    parse_opt_int(other.trim_start_matches("--infer-schema="), "--infer-schema")?
             }
             other if other.starts_with("--output=") => {
                 a.output = Some(other.trim_start_matches("--output=").to_string())
             }
             other if other.starts_with('-') && other != "-" => {
-                bail!("option inconnue: {other} (voir --help)")
+                return Err(
+                    UsageError(format!("option inconnue: {other} (voir --help)")).into(),
+                );
             }
             _ if a.file.is_empty() => a.file = arg.clone(),
-            _ => bail!("trop d'arguments: {}", arg),
+            _ => {
+                return Err(UsageError(format!("trop d'arguments: {arg}")).into());
+            }
         }
     }
     if a.file.is_empty() {
-        bail!("fichier source manquant (usage: to-parquet <FILE> [OPTIONS])")
+        return Err(UsageError(
+            "fichier source manquant (usage: to-parquet <FILE> [OPTIONS])".to_string(),
+        )
+        .into());
     }
 
     let src = Path::new(&a.file);

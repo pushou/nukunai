@@ -28,6 +28,11 @@ fn extract_str(v: &AnyValue) -> String {
     match v {
         AnyValue::String(s) => s.to_string(),
         AnyValue::StringOwned(s) => s.to_string(),
+        // Mirror Python `str(v)` : un booléen Python se rend "True"/"False"
+        // (et non "true"/"false" comme le `Display` de Rust). Python
+        // `_df_to_md` fait `str(v)` sur chaque cellule, donc un booléen d'un
+        // DataFrame polars doit donner "True"/"False" dans le markdown.
+        AnyValue::Boolean(b) => if *b { "True".to_string() } else { "False".to_string() },
         other => format!("{other}"),
     }
 }
@@ -64,7 +69,20 @@ pub fn bilan_data(
     num: usize,
 ) -> Bilan {
     // ---- 1. IP/port contactés (egress public + ports inhabituels) ----
-    let mut counts: HashMap<(String, i64), i64> = HashMap::new();
+    // Comptage AVEC index d'insertion GLOBAL : le tri Python est STABLE
+    // (sorted(..., key=-count) départage par ordre d'apparition). Un HashMap
+    // Rust n'ordonne pas les clés, on numérote donc chaque paire à sa première
+    // apparition PUIS on trie (count desc, index asc) pour reproduire ce
+    // départage déterministe.
+    //
+    // IMPORTANT (mirror Python engine.py:1000-1010) : Python construit UNE
+    // seule liste aplatie `ipports` sur (connects, sends), puis compte dans un
+    // dict dont l'ordre d'insertion = première apparition dans cette liste
+    // APLATIE. L'index de départage doit donc être GLOBAL (pas remis à 0 pour
+    // `sends`) : on incrémente `seq` à chaque paire de la liste aplatie,
+    // doublons compris (mirror de `iter_rows()` qui itère toutes les lignes).
+    let mut counts: HashMap<(String, i64), (i64, usize)> = HashMap::new();
+    let mut seq: usize = 0;
     for df in [connects, sends] {
         if let (Ok(ip_c), Ok(port_c)) = (df.column("dst_ip"), df.column("dst_port")) {
             let ip_s = ip_c.str().map(|s| s.clone());
@@ -72,21 +90,21 @@ pub fn bilan_data(
             if let (Ok(ip_s), Ok(port_s)) = (ip_s, port_s) {
                 for row in ip_s.iter().zip(port_s.iter()) {
                     if let (Some(ip), Some(port)) = row {
-                        *counts.entry((ip.to_string(), port)).or_insert(0) += 1;
+                        let entry = counts.entry((ip.to_string(), port)).or_insert((0, seq));
+                        entry.0 += 1;
                     }
+                    seq += 1;
                 }
             }
         }
     }
-    let mut sorted: Vec<((String, i64), i64)> = counts.into_iter().collect();
-    // Tri python : -count, départage stable par ordre d'apparition. On
-    // numérote d'abord (ordre d'insertion HashMap non garanti -> tri par
-    // insertion manuellement via index).
-    sorted.sort_by(|a, b| b.1.cmp(&a.1));
+    // Tri python : -count, départage stable par ordre d'apparition (index).
+    let mut sorted: Vec<((String, i64), (i64, usize))> = counts.into_iter().collect();
+    sorted.sort_by(|a, b| b.1 .0.cmp(&a.1 .0).then(a.1 .1.cmp(&b.1 .1)));
     let ipports: Vec<(String, i64, i64)> = sorted
         .iter()
         .take(num)
-        .map(|((ip, port), c)| (ip.clone(), *port, *c))
+        .map(|((ip, port), (c, _))| (ip.clone(), *port, *c))
         .collect();
 
     // ---- 2. URLs de téléchargement malware ----
@@ -361,23 +379,245 @@ fn chrono_now() -> (i64, u32, u32, u32, u32, u32) {
     )
 }
 
-/// Décalage local en secondes (approximation : DST non géré, suffisant pour
-/// l'horodatage des rapports). Via `/etc/localtime` on ne peut pas sans
-/// libc ; on retombe sur 0 (UTC) si indisponible.
+/// Décalage local en secondes, SANS dépendance externe (libc/chrono sont
+/// transitifs, donc non déclarables sans toucher Cargo.toml). Mirror de
+/// `datetime.now().astimezone()` qui lit la timezone RÉELLE du système :
+/// 1. `TZ=+HH[:MM]` / `TZ=-HH[:MM]` : décalage explicite ;
+/// 2. `TZ=Zone/Région` : lecture du tzfile `/usr/share/zoneinfo/<TZ>` (TZif) ;
+/// 3. sinon : lecture de `/etc/localtime` (tzfile TZif de la machine) ;
+/// 4. fallback : `date +%z` (universel, couvre les tzfile exotiques que le
+///    parseur TZif ne saurait pas lire), puis 0 (UTC) en dernier recours.
+///
+/// Le parseur TZif suit la RFC 8536 (v1/v2/v3) : header 44 octets, bloc v1
+/// (ttinfo 12 o), puis bloc v2+ (ttinfo 9 o, transitions 8 o) trouvé via son
+/// propre magic. Le DST est pris en compte (on choisit la dernière transition
+/// <= maintenant et son `utoff`).
 fn local_offset_secs() -> i64 {
-    // Pas de dépendance libc : l'offset local exact nécessiterait date/
-    // timezone. On utilise l'environnement TZ simplifié sinon 0 (UTC).
+    let tz = std::env::var("TZ").unwrap_or_default();
+    if !tz.is_empty() {
+        // Format explicite TZ=±HH[:MM]
+        if let Some((sign, rest)) = tz
+            .strip_prefix('-')
+            .map(|r| (-1i64, r))
+            .or_else(|| tz.strip_prefix('+').map(|r| (1i64, r)))
+        {
+            let mut parts = rest.split(':');
+            let hh: i64 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+            let mm: i64 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+            return sign * (hh * 3600 + mm * 60);
+        }
+        // Nom de zone : on tente de lire son tzfile.
+        if let Some(off) = tzfile_offset(Path::new(&format!("/usr/share/zoneinfo/{tz}"))) {
+            return off;
+        }
+        // Zone inconnue / tzfile illisible : on retombe sur la timezone système.
+    }
+    // Pas de TZ exploitable : on lit le tzfile de la machine.
+    if let Some(off) = tzfile_offset(Path::new("/etc/localtime")) {
+        return off;
+    }
+    // Fallback universel : `date +%z` (gère DST + tzfile exotiques).
+    if let Some(off) = date_offset_fallback() {
+        return off;
+    }
     0
 }
 
-fn utc_offset_str() -> String {
-    // Sans libc : on émet "UTC" uniquement si offset 0 (défaut), sinon
-    // format manuel. Le cas courant du registre est UTC ou Europe/Paris ;
-    // on formate l'offset réel si TZ indique un décalage connu.
-    match std::env::var("TZ").ok().as_deref() {
-        Some("Europe/Paris") => "+0100".to_string(),
-        _ => "UTC".to_string(),
+/// Lit un tzfile (TZif v1/v2/v3, RFC 8536) et renvoie le décalage UTC actif
+/// (en secondes, DST inclus) pour l'instant présent. `None` si le fichier est
+/// absent, pas un tzfile, ou si la structure n'est pas comprise.
+///
+/// Recette (validée sur /etc/localtime réel, Europe/Paris, 184 transitions) :
+/// - La taille du bloc v1 se calcule par l'arithmétique du header, AVEC le
+///   tableau d'index de transitions (1 octet/transition), sinon on décale :
+///   `44 + time*4 + time*1 + type*6 + leap*8 + isstd + isut + charptr`.
+/// - Le bloc v2+ (times en 8 octets) commence au magic suivant ; son layout est
+///   `header(44) + leap*12 + time*8 + time*1(index) + type*6 + isstd + isut + charptr`.
+/// - Pour `%z` il ne faut que `utoff` : on prend la dernière transition dont le
+///   time <= now, on lit son index dans le tableau d'index, puis
+///   `types[idx] -> utoff`. Pas besoin des flags isstd/isut ni des abréviations.
+fn tzfile_offset(path: &Path) -> Option<i64> {
+    let bytes = std::fs::read(path).ok()?;
+    if bytes.len() < 44 || &bytes[0..4] != b"TZif" {
+        return None;
     }
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+
+    // Header commun (44 octets) : magic(4) + version(1) + reserved(15)
+    // + isutcnt(4) + isstdcnt(4) + leapcnt(4) + timecnt(4) + typecnt(4)
+    // + charptrsize(4). Les counts sont en big-endian, aux bytes 20..44.
+    fn header(b: &[u8], off: usize) -> Option<[i64; 6]> {
+        if b.len() < off + 44 {
+            return None;
+        }
+        let be = |i: usize| {
+            let o = off + 20 + i * 4;
+            i32::from_be_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) as i64
+        };
+        Some([be(0), be(1), be(2), be(3), be(4), be(5)])
+    }
+
+    // Localisation du bloc v2+ : on calcule d'abord la taille du bloc v1 par
+    // l'arithmétique du header (AVEC le tableau d'index de transitions, 1 o./trans).
+    // Un tzfile v4 réinstalle un magic TZif dans un footer ; rfind pointerait sur
+    // ce footer. On garde donc l'arithmétique en méthode principale, et on ne
+    // retombe sur `find_tzif` (rfind) que si l'arithmétique ne tombe pas sur un
+    // magic "TZif" (tzfile exotique/variant).
+    let h1 = header(&bytes, 0)?;
+    let [isut1, isstd1, leap1, time1, type1, charptr1] = h1;
+    let v2: usize = if isut1 >= 0
+        && isstd1 >= 0
+        && leap1 >= 0
+        && time1 >= 0
+        && type1 >= 0
+        && charptr1 >= 0
+    {
+        let cand = 44
+            + time1 as usize * 4 // trans_times v1 (4 o.)
+            + time1 as usize * 1 // tableau d'index de transitions (1 o./trans)
+            + type1 as usize * 6 // ttinfo v1 (6 o.)
+            + leap1 as usize * 8 // leap seconds v1 (8 o.)
+            + isstd1 as usize
+            + isut1 as usize
+            + charptr1 as usize;
+        if cand + 4 <= bytes.len() && &bytes[cand..cand + 4] == b"TZif" {
+            cand
+        } else {
+            // Repli : localisation par rfind avec validation des counts.
+            find_tzif(&bytes, 44)?
+        }
+    } else {
+        find_tzif(&bytes, 44)?
+    };
+
+    let h2 = header(&bytes, v2)?;
+    let [isut2, isstd2, leap2, timecnt2, typecnt2, charptr2] = h2;
+    if isut2 < 0 || isstd2 < 0 || leap2 < 0 || timecnt2 < 0 || typecnt2 < 0 || charptr2 < 0 {
+        return None;
+    }
+    let leap2 = leap2 as usize;
+    let timecnt2 = timecnt2 as usize;
+    let typecnt2 = typecnt2 as usize;
+
+    // Bloc v2+ : header(44) + leap*12 + trans_times(8*time) + index(1*time)
+    // + ttinfo(6*type) + isstd + isut + charptr.
+    let base = v2 + 44;
+    let trans_off = base + leap2 * 12; // times : 8 octets BE (i64)
+    let idx_off = trans_off + timecnt2 * 8; // index : 1 octet par transition
+    let tti_off = idx_off + timecnt2 * 1; // ttinfo : 6 octets (utoff i32 BE, isdst u8, abbrind u8)
+
+    // ttinfo -> utoff, en bornant `idx` par typecnt2 (sécurité si transition corrompue).
+    let utoff_at = |idx: i64| -> Option<i64> {
+        if idx < 0 || idx as usize >= typecnt2 {
+            return None;
+        }
+        let o = tti_off + (idx as usize) * 6;
+        if bytes.len() < o + 4 {
+            return None;
+        }
+        Some(i32::from_be_bytes([bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]]) as i64)
+    };
+
+    // Dernière transition dont le time <= now (les transitions sont triées
+    // chronologiquement). On lit le time (8 o. BE), puis l'index (1 o.) qui
+    // désigne le type actif pour cette transition.
+    let mut active_idx: i64 = 0;
+    for i in 0..timecnt2 {
+        let to = trans_off + i * 8;
+        if bytes.len() < to + 8 || bytes.len() < idx_off + i {
+            break;
+        }
+        let t = i64::from_be_bytes([
+            bytes[to], bytes[to + 1], bytes[to + 2], bytes[to + 3], bytes[to + 4], bytes[to + 5],
+            bytes[to + 6], bytes[to + 7],
+        ]);
+        if t <= now {
+            active_idx = bytes[idx_off + i] as i64;
+        } else {
+            break;
+        }
+    }
+    // Sans transitions : le type actif est le premier type (convention tzfile).
+    if timecnt2 == 0 {
+        active_idx = 0;
+    }
+    utoff_at(active_idx)
+}
+
+/// Renvoie l'index du prochain magic "TZif" à partir de `from`, en évitant les
+/// faux positifs dans les données : on exige que l'en-tête suivant (à `idx+44`)
+/// ait des counts plausibles (typecnt/timecnt/leapcnt bornés).
+fn find_tzif(b: &[u8], from: usize) -> Option<usize> {
+    let mut i = from;
+    while i + 44 <= b.len() {
+        if &b[i..i + 4] == b"TZif" {
+            // Valide l'en-tête : counts plausibles (évite les faux positifs
+            // dans les données). On lit les 6 counts BE à i+20..i+44.
+            let be = |k: usize| {
+                i32::from_be_bytes([b[i + 20 + k * 4], b[i + 21 + k * 4], b[i + 22 + k * 4], b[i + 23 + k * 4]]) as i64
+            };
+            let isut = be(0);
+            let isstd = be(1);
+            let leap = be(2);
+            let timecnt = be(3);
+            let typecnt = be(4);
+            let charptr = be(5);
+            if isut >= 0
+                && isstd >= 0
+                && leap >= 0
+                && timecnt >= 0
+                && timecnt <= 100_000
+                && typecnt >= 0
+                && typecnt <= 1000
+                && charptr >= 0
+                && charptr <= 256
+            {
+                return Some(i);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Fallback universel : exécute `date +%z` et renvoie le décalage en secondes.
+/// Couvre les tzfile exotiques (certaines distributions) que le parseur TZif
+/// ne saurait pas lire, sans ajouter de dépendance.
+fn date_offset_fallback() -> Option<i64> {
+    let out = std::process::Command::new("date").arg("+%z").output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let s = String::from_utf8(out.stdout).ok()?;
+    let s = s.trim();
+    // Format POSIX : ±HHMM (ou ±HH:MM selon implémentation).
+    let s = s.replace(':', "");
+    if s.len() < 5 {
+        return None;
+    }
+    let sign = match s.as_bytes()[0] {
+        b'+' => 1i64,
+        b'-' => -1i64,
+        _ => return None,
+    };
+    let hh: i64 = s[1..3].parse().ok()?;
+    let mm: i64 = s[3..5].parse().ok()?;
+    Some(sign * (hh * 3600 + mm * 60))
+}
+
+/// Suffixe `%z` de l'heure locale : `+HHMM`/`-HHMM` si décalage non nul,
+/// sinon `UTC` (mirror du rendu Python `%z` pour un offset nul).
+fn utc_offset_str() -> String {
+    let off = local_offset_secs();
+    if off == 0 {
+        return "UTC".to_string();
+    }
+    let sign = if off > 0 { '+' } else { '-' };
+    let a = off.abs();
+    format!("{sign}{:02}{:02}", a / 3600, (a % 3600) / 60)
 }
 
 /// Jours civils depuis l'époque unix -> (y, m, d) (algorithme Howard Hinnant).
@@ -472,6 +712,95 @@ pub fn report_json(file: &Path, ts: &str, rep: &ReportOut) -> Value {
 // Écriture des fichiers — mirror write_report
 // =====================================================================
 
+/// Sérialise un `serde_json::Value` exactement comme Python
+/// `json.dumps(value, indent=1, ensure_ascii=False)` (engine.py:1192) :
+/// - indentation d'1 espace par niveau ;
+/// - objet/tableau vide sur une seule ligne (`{}` / `[]`) ;
+/// - booléens `true`/`false`, `null` ;
+/// - chaînes échappées comme JSON (guillemets, antislash, contrôle) mais
+///   SANS `\uxxxx` pour les non-ASCII (ensure_ascii=False -> UTF-8 brut) ;
+/// - flottants : rendu `repr` le plus court (ryu de serde_json, aligné sur
+///   `repr(float)` de Python pour les valeurs usuelles).
+/// `depth` est le niveau d'imbrication courant (0 = racine).
+fn py_json_dump(v: &Value, depth: usize) -> String {
+    let pad = " ".repeat(depth);
+    let pad_in = " ".repeat(depth + 1);
+    match v {
+        Value::Null => "null".to_string(),
+        Value::Bool(b) => {
+            if *b {
+                "true"
+            } else {
+                "false"
+            }
+            .to_string()
+        }
+        Value::Number(n) => n.to_string(),
+        Value::String(s) => py_json_string(s),
+        Value::Array(arr) => {
+            if arr.is_empty() {
+                return "[]".to_string();
+            }
+            let mut out = String::from("[\n");
+            for (i, item) in arr.iter().enumerate() {
+                out.push_str(&pad_in);
+                out.push_str(&py_json_dump(item, depth + 1));
+                if i + 1 < arr.len() {
+                    out.push(',');
+                }
+                out.push('\n');
+            }
+            out.push_str(&pad);
+            out.push(']');
+            out
+        }
+        Value::Object(map) => {
+            if map.is_empty() {
+                return "{}".to_string();
+            }
+            let mut out = String::from("{\n");
+            for (i, (k, val)) in map.iter().enumerate() {
+                out.push_str(&pad_in);
+                out.push_str(&py_json_string(k));
+                out.push_str(": ");
+                out.push_str(&py_json_dump(val, depth + 1));
+                if i + 1 < map.len() {
+                    out.push(',');
+                }
+                out.push('\n');
+            }
+            out.push_str(&pad);
+            out.push('}');
+            out
+        }
+    }
+}
+
+/// Échappe une chaîne comme JSON (guillemets, antislash, contrôles) sans
+/// `\uxxxx` pour les non-ASCII (ensure_ascii=False). Les caractères de
+/// contrôle < 0x20 sans forme courte sont échappés `\uxxxx`.
+fn py_json_string(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{08}' => out.push_str("\\b"),
+            '\u{0c}' => out.push_str("\\f"),
+            c if (c as u32) < 0x20 => {
+                out.push_str(&format!("\\u{:04x}", c as u32));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
 /// Écrit le rapport d'un échantillon dans `logs/ngsoti/scanresult<TS>/` :
 /// `<name>.md` + `<name>.json` (sauf `no_json`) + `detections_<fam>.parquet`
 /// par famille non vide. Le hash/dossier vient de la SOURCE (la conversion
@@ -492,11 +821,15 @@ pub fn write_report(
 ) -> anyhow::Result<WriteOut> {
     let rep = render_report(cfg, base, 25);
 
+    // Mirror Python : log_dir = Path(file).resolve().parent.PARENT (le dossier
+    // hash du registre est le parent ; scanresult<TS> se crée à côté, dans le
+    // grand-parent). Le hash/dossier vient de la SOURCE.
     let log_dir = file
         .canonicalize()
         .unwrap_or_else(|_| file.to_path_buf());
     let log_dir = log_dir
         .parent()
+        .and_then(|p| p.parent())
         .map(|p| p.to_path_buf())
         .unwrap_or_else(|| PathBuf::from("."));
     let out_dir = log_dir.join(format!("scanresult{ts}"));
@@ -517,7 +850,14 @@ pub fn write_report(
     } else {
         let out_json = out_dir.join(format!("{base_name}.json"));
         let content = report_json(file, ts, &rep);
-        fs::write(&out_json, format!("{:#}", content) + "\n")?;
+        // Mirror Python `json.dump(..., indent=1, ensure_ascii=False, default=str)`
+        // (engine.py:1192) : indentation 1 espace, tableaux/objets vides sur une
+        // seule ligne (`[]`/`{}`), booléens en `true`/`false` minuscules, et
+        // **aucun saut de ligne final** — `json.dump` n'en écrit pas, à la
+        // différence du `.md` dont le Python termine bien par `"\n"`
+        // (engine.py:1185). Le rapport de référence fait 551 447 octets et se
+        // termine par `}` ; un `\n` ajouté ici romprait le byte-à-byte.
+        fs::write(&out_json, py_json_dump(&content, 0))?;
         Some(out_json)
     };
 

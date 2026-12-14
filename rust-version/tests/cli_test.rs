@@ -1,0 +1,408 @@
+//! Tests d'intégration de la CLI `nukunai_rust`.
+//!
+//! Couvre le cahier d'exécution CLI du coordinateur (O1-O5) :
+//!   O1  `-x/--explore` accepté (rendu = repli head(num)) et documenté dans l'aide ;
+//!   O2  badge d'en-tête HONNÊTE `[lecture directe: <fichier>]` sur stdout, et
+//!       aucun `[converted -> ...]`/`[parquet cache: ...]` (le Rust ne convertit pas) ;
+//!   O3  `--no-convert` / `--force-convert` / `--cache-dir` acceptés sans effet
+//!       (le scan ne bouge pas) ;
+//!   O4  parité de CONTENU du parquet `to-parquet` Rust vs `kunai_py_to_parquet.py`
+//!       (gate sur `python3` + `polars` présents) ;
+//!   O5a option inconnue -> exit code 2 (miroir argparse) ;
+//!   O5b aide conforme (kunai_py_to_parquet.py, extras `--opt=valeur`, -o réservé).
+//!
+//! La CLI (codes de sortie, stdout, aide) vit dans le binaire : on teste donc le
+//! binaire compilé de bout en bout. Les tests sont déterministes et isolés :
+//! le fixture est copié dans un répertoire temporaire pour que le `scanresult*/`
+//! déposé à côté de la source ne pollue pas le dépôt.
+//!
+//! Lancement : `cargo test --release --test cli_test` depuis `rust-version/`.
+use std::process::{Command, Output};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// Racine du dépôt parent (le crate est dans `rust-version/`).
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("rust-version est fils du dépôt")
+        .to_path_buf()
+}
+
+/// Chemin de l'exécutable de test (le binaire de l'intégration courante).
+fn bin() -> PathBuf {
+    PathBuf::from(env!("CARGO_BIN_EXE_nukunai_rust"))
+}
+
+/// Fixture : `<racine>/events.log.parquet`. Skip si absente (générée à part).
+fn fixture() -> PathBuf {
+    let p = repo_root().join("events.log.parquet");
+    if !p.exists() {
+        eprintln!("skip: fixture {} absente", p.display());
+        std::process::exit(0);
+    }
+    p
+}
+
+/// Copie le fixture dans un sous-répertoire temporaire isolé et renvoie son
+/// nouveau chemin. Le `scanresult<TS>` produit par le scan se déposera dans le
+/// grand-parent de ce fichier (cf. report.rs), donc dans le répertoire
+/// temporaire, jamais dans le dépôt.
+fn isolated_fixture_copy(tag: &str) -> PathBuf {
+    let src = fixture();
+    let mut tmp = std::env::temp_dir();
+    tmp.push(format!(
+        "nukunai_cli_test_{}_{}",
+        tag,
+        std::process::id()
+    ));
+    // Répertoir de travail : .../work/ ; on dépose le fichier dans .../work/data/
+    // pour que le grand-parent (.../work) soit où atterrit le scanresult.
+    let data_dir = tmp.join("data");
+    fs::create_dir_all(&data_dir).expect("mkdir temporaire");
+    let dst = data_dir.join("events.log.parquet");
+    fs::copy(&src, &dst).expect("copie du fixture");
+    dst
+}
+
+struct Run {
+    code: i32,
+    stdout: String,
+    stderr: String,
+}
+
+/// Lance le binaire avec les arguments, sans polling.
+fn run(args: &[&str]) -> Run {
+    let out: Output = Command::new(bin())
+        .args(args)
+        .env("KUNAI_IOC", "")
+        .output()
+        .expect("lancement du binaire");
+    Run {
+        code: out.status.code().unwrap_or(-1),
+        stdout: String::from_utf8_lossy(&out.stdout).to_string(),
+        stderr: String::from_utf8_lossy(&out.stderr).to_string(),
+    }
+}
+
+// =====================================================================
+// O5b : aide conforme
+// =====================================================================
+
+#[test]
+fn help_is_conformant() {
+    let r = run(&["--help"]);
+    assert_eq!(r.code, 0, "stdout:\n{}\nstderr:\n{}", r.stdout, r.stderr);
+    // miroir du convertisseur Python, PAS kunai_to_parquet.py
+    assert!(
+        r.stdout.contains("kunai_py_to_parquet.py"),
+        "l'aide doit nommer kunai_py_to_parquet.py :\n{}",
+        r.stdout
+    );
+    // extras Rust documentés
+    assert!(
+        r.stdout.contains("--opt=valeur") || r.stdout.contains("--opt="),
+        "l'aide doit documenter la forme --opt=valeur :\n{}",
+        r.stdout
+    );
+    // -o réservé à to-parquet
+    assert!(
+        r.stdout.contains("to-parquet"),
+        "l'aide doit mentionner to-parquet :\n{}",
+        r.stdout
+    );
+    // -x/--explore documenté
+    assert!(
+        r.stdout.contains("--explore") || r.stdout.contains("-x"),
+        "l'aide doit documenter -x/--explore :\n{}",
+        r.stdout
+    );
+    // options SANS EFFET documentées
+    for opt in ["--no-convert", "--force-convert", "--cache-dir"] {
+        assert!(
+            r.stdout.contains(opt),
+            "l'aide doit documenter {opt} :\n{}",
+            r.stdout
+        );
+    }
+}
+
+#[test]
+fn short_help_matches_long() {
+    let h = run(&["-h"]);
+    let long = run(&["--help"]);
+    assert_eq!(h.code, 0);
+    assert_eq!(h.stdout, long.stdout, "-h et --help doivent être identiques");
+}
+
+// =====================================================================
+// O5a : option inconnue -> exit code 2 (miroir argparse)
+// =====================================================================
+
+#[test]
+fn unknown_option_exits_2() {
+    let r = run(&["--definitely-not-an-option"]);
+    assert_eq!(r.code, 2, "stdout:\n{}\nstderr:\n{}", r.stdout, r.stderr);
+    assert!(
+        r.stderr.contains("option inconnue") || r.stderr.contains("unrecognized"),
+        "stderr doit signaler l'option inconnue :\n{}",
+        r.stderr
+    );
+}
+
+#[test]
+fn bad_num_value_exits_2() {
+    // Une valeur entière invalide est une erreur d'usage (argparse : exit 2),
+    // pas une erreur fatale (exit 1).
+    let r = run(&["--num", "pas-un-nombre"]);
+    assert_eq!(r.code, 2, "stdout:\n{}\nstderr:\n{}", r.stdout, r.stderr);
+    assert!(
+        r.stderr.contains("invalide") || r.stderr.contains("invalid"),
+        "stderr doit signaler la valeur invalide :\n{}",
+        r.stderr
+    );
+}
+
+#[test]
+fn to_parquet_missing_file_exits_2() {
+    let r = run(&["to-parquet"]);
+    assert_eq!(r.code, 2, "stdout:\n{}\nstderr:\n{}", r.stdout, r.stderr);
+}
+
+// =====================================================================
+// O1 / O2 : scan, badge honnête, -x accepté
+// =====================================================================
+
+#[test]
+fn scan_emits_honest_badge_and_accepts_explore() {
+    let f = isolated_fixture_copy("scan");
+    let base = run(&["-f", "connect", "-n", "5", f.to_str().unwrap()]);
+    assert_eq!(base.code, 0, "stdout:\n{}\nstderr:\n{}", base.stdout, base.stderr);
+    // Badge honnête.
+    assert!(
+        base.stdout.contains("[lecture directe:"),
+        "le badge [lecture directe: ...] doit paraître :\n{}",
+        base.stdout
+    );
+    // Aucun badge de conversion inventé.
+    assert!(
+        !base.stdout.contains("[converted ->") && !base.stdout.contains("[parquet cache:"),
+        "aucun badge de conversion ne doit paraître (le Rust ne convertit pas) :\n{}",
+        base.stdout
+    );
+    // Le nom du fichier réellement lu est dans le badge.
+    assert!(
+        base.stdout.contains(&f.to_string_lossy().to_string()),
+        "le badge doit contenir le chemin du fichier :\n{}",
+        base.stdout
+    );
+
+    // -x/--explore : accepté, rendu identique au scan sans flag.
+    let x = run(&["-x", "-f", "connect", "-n", "5", f.to_str().unwrap()]);
+    assert_eq!(x.code, 0, "stdout:\n{}\nstderr:\n{}", x.stdout, x.stderr);
+    assert!(x.stdout.contains("[lecture directe:"));
+    // Le corps des alertes (au-delà de l'en-tête) est identique : on compare
+    // la ligne des compteurs et la shape du dataframe.
+    assert_eq!(
+        counter_line(&base.stdout),
+        counter_line(&x.stdout),
+        "-x ne doit pas changer les compteurs"
+    );
+
+    // --explore sans valeur non plus (supplement Rust).
+    let x2 = run(&["--explore", "-f", "connect", "-n", "5", f.to_str().unwrap()]);
+    assert_eq!(x2.code, 0);
+}
+
+/// Extrait la ligne « Family: ... N alerts » pour comparer les compteurs.
+fn counter_line(s: &str) -> String {
+    s.lines()
+        .filter(|l| l.contains("Family:") && l.contains("alerts"))
+        .map(|l| {
+            // retire les codes couleur ANSI pour comparer proprement
+            strip_ansi(l).trim().to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn strip_ansi(s: &str) -> String {
+    // retire les séquences ESC [ ... m
+    let mut out = String::new();
+    let mut it = s.chars().peekable();
+    while let Some(c) = it.next() {
+        if c == '\x1b' {
+            // consomme jusqu'à 'm'
+            for c2 in it.by_ref() {
+                if c2 == 'm' {
+                    break;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+// =====================================================================
+// O3 : flags SANS EFFET acceptés
+// =====================================================================
+
+#[test]
+fn no_op_flags_are_accepted() {
+    let f = isolated_fixture_copy("noeffect");
+    let a = run(&[
+        "-f", "connect", "-n", "5", "--no-convert", "--force-convert",
+        "--cache-dir", "/tmp/does-not-matter", f.to_str().unwrap(),
+    ]);
+    assert_eq!(a.code, 0, "stdout:\n{}\nstderr:\n{}", a.stdout, a.stderr);
+    // Le scan se comporte comme sans ces flags : badge honnête + compteurs.
+    assert!(a.stdout.contains("[lecture directe:"));
+    assert!(!a.stdout.contains("[converted ->"));
+}
+
+// =====================================================================
+// O4 : parité de CONTENU du parquet to-parquet (Rust vs Python)
+// =====================================================================
+
+/// Gate : `python3` + `polars` disponibles. Sinon skip.
+fn python_polars_available() -> bool {
+    if Command::new("python3")
+        .arg("-c")
+        .arg("import polars")
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+    {
+        return true;
+    }
+    false
+}
+
+/// Renvoie un fichier `.jsonl.gz` de test : on préserve le fixture
+/// `events.log.parquet` mais on a besoin d'une source ndjson. On réutilise la
+/// première source ngsoti si présente, sinon on fabrique un petit ndjson.
+fn ndjson_source(tmp: &Path) -> PathBuf {
+    // 1) une source ngsoti (gz) du dépôt, si disponible
+    let ngsoti = repo_root().join("logs").join("ngsoti");
+    if ngsoti.exists() {
+        if let Ok(entries) = fs::read_dir(&ngsoti) {
+            for e in entries.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    if let Ok(files) = fs::read_dir(&p) {
+                        for f in files.flatten() {
+                            let fp = f.path();
+                            let is_gz = fp
+                                .extension()
+                                .map(|x| x == "gz")
+                                .unwrap_or(false);
+                            if is_gz {
+                                let dst = tmp.join("src.jsonl.gz");
+                                if fs::copy(&fp, &dst).is_ok() {
+                                    return dst;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // 2) sinon on fabrique un petit ndjson gz non compressé (gzip store).
+    let jsonl = tmp.join("src.jsonl");
+    fs::write(
+        &jsonl,
+        "{\"utc_time\":\"2026-01-01T00:00:00Z\",\"info\":{\"event\":{\"code\":8,\"id\":8}},\"data\":{\"task\":{\"name\":\"ls\"}}}\n",
+    )
+    .expect("écriture ndjson");
+    jsonl
+}
+
+#[test]
+fn to_parquet_content_parity_with_python() {
+    if !python_polars_available() {
+        eprintln!("skip: python3 + polars indisponibles");
+        return;
+    }
+    let tmp_dir = std::env::temp_dir().join(format!("nukunai_cli_o4_{}", std::process::id()));
+    fs::create_dir_all(&tmp_dir).expect("mkdir o4");
+
+    // Source non-parquet : on préfère un gz ngsoti réel ; sinon un ndjson.
+    let src = ndjson_source(&tmp_dir);
+    let is_gz = src.extension().map(|x| x == "gz").unwrap_or(false);
+    if !is_gz {
+        // un .jsonl non compressé est lu directement par les deux ; OK aussi.
+        let _ = &src;
+    }
+
+    // Conversion Rust.
+    let rust_out = tmp_dir.join("rust.parquet");
+    let rr = run(&[
+        "to-parquet",
+        src.to_str().unwrap(),
+        "--output",
+        rust_out.to_str().unwrap(),
+    ]);
+    assert_eq!(rr.code, 0, "rust to-parquet stdout:\n{}\nstderr:\n{}", rr.stdout, rr.stderr);
+    assert!(rust_out.exists(), "rust.parquet doit être produit");
+
+    // Conversion Python (kunai_py_to_parquet.py, racine du dépôt).
+    let py_out = tmp_dir.join("py.parquet");
+    let py_script = repo_root().join("kunai_py_to_parquet.py");
+    assert!(py_script.exists(), "kunai_py_to_parquet.py absent de {}", repo_root().display());
+    let py = Command::new("python3")
+        .arg(&py_script)
+        .arg(&src)
+        .arg("--output")
+        .arg(&py_out)
+        .output()
+        .expect("lancement python3");
+    assert!(
+        py.status.success(),
+        "python3 to-parquet a échoué : {}",
+        String::from_utf8_lossy(&py.stderr)
+    );
+    assert!(py_out.exists(), "py.parquet doit être produit");
+
+    // Comparaison de CONTENU via polars (les métadonnées parquet diffèrent,
+    // on compare lignes+colonnes triées, pas les octets).
+    let compare = r#"
+import sys, polars as pl
+r = pl.read_parquet(sys.argv[1])
+p = pl.read_parquet(sys.argv[2])
+if r.shape != p.shape:
+    print(f"SHAPE_MISMATCH rust={r.shape} py={p.shape}"); sys.exit(1)
+rc, pc = sorted(r.columns), sorted(p.columns)
+if rc != pc:
+    print(f"COLS_MISMATCH rust_only={set(rc)-set(pc)} py_only={set(pc)-set(rc)}"); sys.exit(1)
+common = [c for c in r.columns if c in p.columns]
+r2 = r.select(sorted(common)).sort(common)
+p2 = p.select(sorted(common)).sort(common)
+if not r2.equals(p2):
+    print("CONTENT_MISMATCH"); sys.exit(1)
+print(f"OK rows={r.height} cols={r.width}")
+"#;
+    let cmp = Command::new("python3")
+        .arg("-c")
+        .arg(compare)
+        .arg(&rust_out)
+        .arg(&py_out)
+        .output()
+        .expect("lancement comparaison polars");
+    let cmp_out = String::from_utf8_lossy(&cmp.stdout);
+    assert!(
+        cmp.status.success(),
+        "parité de contenu ÉCHOUÉE : {} stderr: {}",
+        cmp_out,
+        String::from_utf8_lossy(&cmp.stderr)
+    );
+    assert!(
+        cmp_out.starts_with("OK"),
+        "parité de contenu inattendue : {}",
+        cmp_out
+    );
+
+    let _ = fs::remove_dir_all(&tmp_dir);
+}

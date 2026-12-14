@@ -16,17 +16,14 @@ use crate::load::*;
 use crate::rules::*;
 
 // =====================================================================
-// Mode NOISE : le moteur est par DEFAUT en mode bruit-lourd (noise on) ;
-// `KUNAI_NOISE=true` le force. Les allowlists "atténuation de bruit DNS" ne
-// s'appliquent QU'EN MODE BRUIT LOURD (--no-noise => noise off).
+// Mode NOISE : miroir de kunai_py/engine.py `noise_off()`. Le defaut (variable
+// absente) => bruit actif (noise off = faux). `KUNAI_NOISE=true` (passe par le
+// CLI --no-noise) => bruit SUPPRIME (noise off = vrai), ce qui desactive
+// l'exception NTP 123 et les allowlists "attenuation de bruit".
 // =====================================================================
 
-fn noise_on() -> bool {
-    std::env::var("KUNAI_NOISE").map(|v| v == "true").unwrap_or(true)
-}
-
 fn noise_off() -> bool {
-    !noise_on()
+    std::env::var("KUNAI_NOISE").map(|v| v == "true").unwrap_or(false)
 }
 
 // =====================================================================
@@ -942,20 +939,46 @@ pub fn report_families() -> Vec<&'static str> {
     ]
 }
 
+/// Familles connues du dispatch : `report_families()` en est la liste, et
+/// l'unique liste. `famille_connue` sert au scan pour traiter une famille
+/// inconnue comme le fait le `.nu` : un ARRET FATAL, pas un compteur à 0.
+pub fn famille_connue(family: &str) -> bool {
+    report_families().iter().any(|f| *f == family)
+}
+
+/// Le message du `.nu` (`show_family`, kunai_detect_compromise.nu:939) est
+/// `unknown family: (<family>)`. Le port garde les mots exacts ; les
+/// parentheses du `.nu` sont une interpolation nushell, pas une donnee.
+/// Une seule source pour ce texte : le scan (main.rs) et le dispatch (ici)
+/// doivent ecrire la meme ligne, l'un ne peut pas diverger de l'autre.
+pub fn message_famille_inconnue(family: &str) -> String {
+    format!("unknown family: {family}")
+}
+
+/// Meme message, sous forme d'erreur polars pour les appelants qui propagent.
+pub fn erreur_famille_inconnue(family: &str) -> PolarsError {
+    PolarsError::ComputeError(message_famille_inconnue(family).into())
+}
+
 /// Construit le LazyFrame de détection d'une famille (sans collecter).
-fn family_lazy(cfg: &Cfg, base: &LazyFrame, family: &str) -> LazyFrame {
+///
+/// Une famille inconnue est une ERREUR, pas un `panic!` : le `.nu` meurt via
+/// `error make` (code 1), tandis qu'un `panic!` rougit le terminal d'un
+/// backtrace et sort en code 101. Un plantage d'interpretation ne doit jamais
+/// ressembler a un plantage d'implementation.
+fn family_lazy(cfg: &Cfg, base: &LazyFrame, family: &str) -> PolarsResult<LazyFrame> {
     match family {
-        "execve" => detect_execve(cfg, base),
-        "file_create" => detect_file_create(cfg, base),
-        "connect" => detect_connect(cfg, base),
-        "send_data" => detect_send_data(cfg, base),
-        "dns_query" => detect_dns_query(cfg, base),
-        "kill" => detect_kill(cfg, base),
-        "bpf_prog_load" => detect_bpf(cfg, base),
-        "mmap_exec" => detect_mmap_exec(cfg, base),
-        "prctl" => detect_prctl(cfg, base),
-        "ioc" => detect_ioc(cfg, base),
-        _ => panic!("unknown family: {family}"),
+        "execve" => Ok(detect_execve(cfg, base)),
+        "file_create" => Ok(detect_file_create(cfg, base)),
+        "connect" => Ok(detect_connect(cfg, base)),
+        "send_data" => Ok(detect_send_data(cfg, base)),
+        "dns_query" => Ok(detect_dns_query(cfg, base)),
+        "kill" => Ok(detect_kill(cfg, base)),
+        "bpf_prog_load" => Ok(detect_bpf(cfg, base)),
+        "mmap_exec" => Ok(detect_mmap_exec(cfg, base)),
+        "prctl" => Ok(detect_prctl(cfg, base)),
+        "ioc" => Ok(detect_ioc(cfg, base)),
+        _ => Err(erreur_famille_inconnue(family)),
     }
 }
 
@@ -967,7 +990,7 @@ pub fn detect_family_result(
     base: &LazyFrame,
     family: &str,
 ) -> PolarsResult<DataFrame> {
-    family_lazy(cfg, base, family).collect()
+    family_lazy(cfg, base, family)?.collect()
 }
 
 /// `detect_family(base, family)` : détecte une famille et collecte.

@@ -489,13 +489,13 @@ pub fn current_profile(profile: Option<&str>) -> Vec<String> {
     if sel.trim() == "all" {
         return FN_ORDER.iter().map(|s| s.to_string()).collect();
     }
-    // filtre l'ordre canonique sur la selection CSV (deduplique et ordonne).
-    // On iterate sur FN_ORDER pour garantir l'ordre canonique, pas l'ordre saisi.
+    // filtre la selection CSV sur l'ordre canonique, en ITERANT SUR LA SELECTION
+    // SAISIE (ordre de saisie, deduplique) : miroir de local_cfg.py:201-206.
     let order = FN_ORDER;
     let sel_items: Vec<&str> = sel.split(',').map(|s| s.trim()).collect();
     let mut result: Vec<String> = Vec::new();
-    for s in order {
-        if sel_items.contains(&s) && !result.iter().any(|r| r == s) {
+    for s in sel_items {
+        if !s.is_empty() && order.contains(&s) && !result.iter().any(|r| r == s) {
             result.push(s.to_string());
         }
     }
@@ -545,8 +545,16 @@ pub fn load_cfg(profile: Option<&str>) -> Cfg {
 mod tests {
     use super::*;
 
+    // Verrou de serialisation : les tests ci-dessous posent/retirent $KUNAI_PROFILE
+    // (variable d'ENV processus, partagee par tous les tests qui tournent en
+    // parallele dans le meme binaire). Sans verrou, un test qui lit le profil
+    // pendant qu'un autre l'ecrit devient non deterministe. Miroir du NOISE_LOCK
+    // de rules_test : la reproductibilite fait partie de la validation.
+    static PROFILE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn profile_all_toutes_fonctions() {
+        let _g = PROFILE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         std::env::remove_var("KUNAI_PROFILE");
         assert_eq!(
             current_profile(None),
@@ -555,12 +563,25 @@ mod tests {
     }
 
     #[test]
-    fn profile_explicit_csv_filtre_canonique() {
-        assert_eq!(current_profile(Some("kube,dns")), vec!["dns", "kube"]);
+    fn profile_explicit_csv_ordre_saisi() {
+        let _g = PROFILE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::remove_var("KUNAI_PROFILE");
+        // Miroir de local_cfg.py:201-206 : on ITERE la selection saisie (ordre de
+        // saisie), on filtre sur l'appartenance a FN_ORDER, on deduplique, on ne
+        // REORDONNE JAMAIS en canonique. (L'ancien nom "filtre_canonique" figeait
+        // l'ancienne semantique fautive.)
+        assert_eq!(current_profile(Some("kube,dns")), vec!["kube", "dns"]);
+        assert_eq!(current_profile(Some("dns,kube")), vec!["dns", "kube"]);
+        // jeton inconnu filtre, doublon deduplique, ordre de saisie preserve :
+        assert_eq!(
+            current_profile(Some("kube,bogus,dns,kube")),
+            vec!["kube", "dns"]
+        );
     }
 
     #[test]
     fn append_dedup_docker_dns() {
+        let _g = PROFILE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         std::env::remove_var("KUNAI_PROFILE");
         let cfg = load_cfg(Some("dns,docker"));
         // base: 10.6.255.106 ; dns: 127.0.0.11, 127.0.0.1 ; docker: 127.0.0.11 (dedup)
@@ -569,6 +590,7 @@ mod tests {
 
     #[test]
     fn elk_remplace_egress_paths() {
+        let _g = PROFILE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         std::env::remove_var("KUNAI_PROFILE");
         let cfg = load_cfg(Some("elk"));
         assert_eq!(

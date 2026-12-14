@@ -1,0 +1,50 @@
+{
+ "note": "condense de la verite terrain du rapport JSON (kunai_py engine.write_report, engine.py:1192), regenerate par gen_json_digest.py (convention de normalisation documentee dans ce script). Les 3 champs dependants de l'horloge ou du chemin (generated_at, scan_ts, sample.file) sont remplaces par des marqueurs <generated_at>/<scan_ts>/<file> ; tout le reste est integral. sha256_normalise = sha256 du document normalise, json.dumps (indent=1, ensure_ascii=False, default=str), SANS newline final, UTF-8. octets_bruts = taille du .json source AVANT normalisation. Ne pas editer a la main.",
+ "sha256_normalise": "baa4d0952d38e0f114119efb57b669d4e53b8ad3d52c9c9b7465562551b33dec",
+ "octets_normalise": 551349,
+ "octets_bruts": 551447,
+ "cles_racine": [
+  "schema_version",
+  "generated_at",
+  "scan_ts",
+  "sample",
+  "fam_counts",
+  "families",
+  "bilan"
+ ],
+ "cles_bilan": [
+  "ipports",
+  "urls",
+  "files"
+ ],
+ "schema_version": 1,
+ "fam_counts": {
+  "execve": 0,
+  "file_create": 0,
+  "connect": 1,
+  "send_data": 1427,
+  "dns_query": 0,
+  "kill": 0,
+  "bpf_prog_load": 0,
+  "mmap_exec": 0,
+  "prctl": 0,
+  "ioc": 0
+ },
+ "nb_lignes_par_famille": {
+  "execve": 0,
+  "file_create": 0,
+  "connect": 1,
+  "send_data": 1427,
+  "dns_query": 0,
+  "kill": 0,
+  "bpf_prog_load": 0,
+  "mmap_exec": 0,
+  "prctl": 0,
+  "ioc": 0
+ },
+ "bilan_totaux": {
+  "ipports": 4,
+  "urls": 0,
+  "files": 0
+ }
+}
