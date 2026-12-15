@@ -1,0 +1,180 @@
+{
+ "captures": [
+  {
+   "bilan_totaux": {
+    "files": 0,
+    "ipports": 9,
+    "urls": 0
+   },
+   "cle_contrat": "22e4a57",
+   "cles_bilan": [
+    "files",
+    "ipports",
+    "urls"
+   ],
+   "cles_racine": [
+    "bilan",
+    "fam_counts",
+    "families",
+    "generated_at",
+    "sample",
+    "scan_ts",
+    "schema_version"
+   ],
+   "dossier": "scanresult20261214_162641",
+   "familles": {
+    "bpf_prog_load": {
+     "attendu": 0,
+     "convergence": "aucun parquet",
+     "digeste_lignes": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "fichier_parquet": null,
+     "lignes_json": 0,
+     "lignes_parquet": 0,
+     "octets_parquet": null,
+     "sha256_parquet": null,
+     "signature_parquet": null
+    },
+    "connect": {
+     "attendu": 10,
+     "convergence": "identique",
+     "digeste_lignes": "7dd55999dfc281f434bc85230e9c6faa19ab9482ac21474d9b99a40bd4e609ac",
+     "fichier_parquet": "detections_connect.parquet",
+     "lignes_json": 10,
+     "lignes_parquet": 10,
+     "octets_parquet": 4156,
+     "sha256_parquet": "e4c41e4c20e888a124a3c9f019a7885a7e806fe488fb0bece7df089e78cbbef1",
+     "signature_parquet": "utc_time:BYTE_ARRAY:STRING;task_name:BYTE_ARRAY:STRING;task_pid:INT64:AUCUN;command_line:BYTE_ARRAY:STRING;src_ip:BYTE_ARRAY:STRING;dst_ip:BYTE_ARRAY:STRING;dst_port:INT64:AUCUN;dst_public:BOOLEAN:AUCUN;fqdn:BYTE_ARRAY:STRING;evidence:BYTE_ARRAY:STRING"
+    },
+    "dns_query": {
+     "attendu": 4,
+     "convergence": "identique",
+     "digeste_lignes": "769c5c3ca58f14b5807c75d4307d2072a28602269336b2382a33d8c171129866",
+     "fichier_parquet": "detections_dns_query.parquet",
+     "lignes_json": 4,
+     "lignes_parquet": 4,
+     "octets_parquet": 3779,
+     "sha256_parquet": "5c3ccf7d2896276862c16e0782cc2176d7e23a3735cecff7ef8c9ba1c186dedd",
+     "signature_parquet": "utc_time:BYTE_ARRAY:STRING;task_name:BYTE_ARRAY:STRING;task_pid:INT64:AUCUN;command_line:BYTE_ARRAY:STRING;query:BYTE_ARRAY:STRING;response:BYTE_ARRAY:STRING;dns_server_ip:BYTE_ARRAY:STRING;evidence:BYTE_ARRAY:STRING"
+    },
+    "execve": {
+     "attendu": 14,
+     "convergence": "identique",
+     "digeste_lignes": "4da15d2b348ac09820b917aca5a353328730f7c4f65ecb9826cda683c1df272b",
+     "fichier_parquet": "detections_execve.parquet",
+     "lignes_json": 14,
+     "lignes_parquet": 14,
+     "octets_parquet": 3230,
+     "sha256_parquet": "81b588ba8d0086e81e34667d60693495f40b87f1ec2d06057f5f8f4fc0c5b209",
+     "signature_parquet": "utc_time:BYTE_ARRAY:STRING;task_name:BYTE_ARRAY:STRING;task_pid:INT64:AUCUN;command_line:BYTE_ARRAY:STRING;evidence:BYTE_ARRAY:STRING"
+    },
+    "file_create": {
+     "attendu": 0,
+     "convergence": "aucun parquet",
+     "digeste_lignes": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "fichier_parquet": null,
+     "lignes_json": 0,
+     "lignes_parquet": 0,
+     "octets_parquet": null,
+     "sha256_parquet": null,
+     "signature_parquet": null
+    },
+    "ioc": {
+     "attendu": 0,
+     "convergence": "aucun parquet",
+     "digeste_lignes": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "fichier_parquet": null,
+     "lignes_json": 0,
+     "lignes_parquet": 0,
+     "octets_parquet": null,
+     "sha256_parquet": null,
+     "signature_parquet": null
+    },
+    "kill": {
+     "attendu": 0,
+     "convergence": "aucun parquet",
+     "digeste_lignes": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "fichier_parquet": null,
+     "lignes_json": 0,
+     "lignes_parquet": 0,
+     "octets_parquet": null,
+     "sha256_parquet": null,
+     "signature_parquet": null
+    },
+    "mmap_exec": {
+     "attendu": 3,
+     "convergence": "identique",
+     "digeste_lignes": "a618ef2707bebae077cbca155c0c732cf1a713c54dbb15edde4bc8f00d2874ed",
+     "fichier_parquet": "detections_mmap_exec.parquet",
+     "lignes_json": 3,
+     "lignes_parquet": 3,
+     "octets_parquet": 3031,
+     "sha256_parquet": "8a4ede9936c3f7aea6e07426ea252610787139b95fc8d13be756735e29480483",
+     "signature_parquet": "utc_time:BYTE_ARRAY:STRING;task_name:BYTE_ARRAY:STRING;task_pid:INT64:AUCUN;command_line:BYTE_ARRAY:STRING;mapped_path:BYTE_ARRAY:STRING;evidence:BYTE_ARRAY:STRING"
+    },
+    "prctl": {
+     "attendu": 0,
+     "convergence": "aucun parquet",
+     "digeste_lignes": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "fichier_parquet": null,
+     "lignes_json": 0,
+     "lignes_parquet": 0,
+     "octets_parquet": null,
+     "sha256_parquet": null,
+     "signature_parquet": null
+    },
+    "send_data": {
+     "attendu": 807,
+     "convergence": "identique",
+     "digeste_lignes": "24aa256d6b7010859c9792959faf22475309481310ebd941f891fe04bad72d74",
+     "fichier_parquet": "detections_send_data.parquet",
+     "lignes_json": 807,
+     "lignes_parquet": 807,
+     "octets_parquet": 15915,
+     "sha256_parquet": "c35da6fdf24285ba72098dcc09014de0f078dcb302cdc1daa3c8da4b32ace4a6",
+     "signature_parquet": "utc_time:BYTE_ARRAY:STRING;task_name:BYTE_ARRAY:STRING;task_pid:INT64:AUCUN;command_line:BYTE_ARRAY:STRING;src_ip:BYTE_ARRAY:STRING;dst_ip:BYTE_ARRAY:STRING;dst_port:INT64:AUCUN;data_size:INT64:AUCUN;data_entropy:DOUBLE:AUCUN;dst_public:BOOLEAN:AUCUN;fqdn:BYTE_ARRAY:STRING;evidence:BYTE_ARRAY:STRING"
+    }
+   },
+   "fichiers": {
+    "json": "22e4a57_execve14_connect10_send_data807_dns_query4_mmap_exec3.json",
+    "md": "22e4a57_execve14_connect10_send_data807_dns_query4_mmap_exec3.md",
+    "parquet": [
+     "detections_connect.parquet",
+     "detections_dns_query.parquet",
+     "detections_execve.parquet",
+     "detections_mmap_exec.parquet",
+     "detections_send_data.parquet"
+    ]
+   },
+   "identifiant": "22e4a57ac560ebe1eff8957906589f4dd5934ee555ebcc0f7ba613b07fad2c13",
+   "miroir_source": "rust-version/tests/readme_gt_sources/22e4a57ac560ebe1eff8957906589f4dd5934ee555ebcc0f7ba613b07fad2c13/kunai.jsonl.gz",
+   "nom_rapport": "22e4a57_execve14_connect10_send_data807_dns_query4_mmap_exec3",
+   "octets_json_bruts": 296983,
+   "octets_json_normalise": 296809,
+   "octets_md_bruts": 9781,
+   "rubriques_md": {
+    "bpf_prog_load": 0,
+    "connect": 10,
+    "dns_query": 4,
+    "execve": 14,
+    "file_create": 0,
+    "ioc": 0,
+    "kill": 0,
+    "mmap_exec": 3,
+    "prctl": 0,
+    "send_data": 807
+   },
+   "schema_version": 1,
+   "sha256_json_normalise": "de1e03104190ee91a917eb95f0d1342ca641dca0060a0471b9711a9931bb3202",
+   "sha256_md": "a7d037061e842f64c281b988acbe29af71b5e9335f4ae2f8dca4bee07036e9e3"
+  }
+ ],
+ "convention": {
+  "digeste_json": "champs `generated_at`, `scan_ts` (racine) et `sample.file` remplaces par des marqueurs, puis `json.dumps(indent=1, ensure_ascii=False, default=str)` sans saut de ligne final, encode UTF-8, sha256",
+  "digeste_lignes": "colonnes triees par nom, ecrites `<nom>\\x1e<jeton>` et jointes par `\\x1f` ; jeton = `s`+texte | `b0`/`b1` | `i`+decimal | `f`+8 octets IEEE754 little-endian en hex | `n` si absent ; lignes triees lexicographiquement, jointes par `\\n`, encodees UTF-8, sha256",
+  "digeste_vide": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "nom_rapport": "`<hash[:7]>_` + `_`.join(f`{fam}{n}` pour les familles non vides dans l'ordre du rapport), `no_alert` si aucune famille non vide (reimplmentation de `report_basename` de kunai_py/engine.py)",
+  "signature_parquet": "`nom:physique:logique` par colonne de feuille, separes par `;` (lecture du pied de page Thrift compact par `lecture_parquet.py`)"
+ },
+ "nb_captures": 1,
+ "schema_version": 1
+}
