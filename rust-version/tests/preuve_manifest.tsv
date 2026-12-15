@@ -3,11 +3,12 @@
 # verifie  : python3 rust-version/tests/check_manifeste_preuves.py (chemin INDEPENDANT, peut contredire)
 # demoli   : python3 rust-version/tests/test_manifeste_contredit.py (injections : le verificateur doit rougir)
 # consomme : rust-version/tests/preuve.rs ; un test obligatoire qui ne trouve pas une de ses lignes ECHOUE en francais au lieu de passer
-# genere le 2026-12-14T18:27:52
+# genere le 2026-12-15T16:49:41
 # sources  : 18/18 avec miroir ; 0 manquante(s)
-# fixtures : 80 fichiers dont 68 de lignes ; 180 paires Rust/Python
-# suivi    : 0 entree(s) NON versionnee(s) par git (invisible sur un clone propre)
-# roles    : convergence=convergence_test.rs cite py_all_refs.json | lignes=rows_test.rs cite py_rows/manifest.json | bruit=convergence_test.rs cite noise_refs.json | cli=RETIRE : cli_test.rs ne cite pas preuve_manifest.tsv, donc ne charge aucune source du manifeste | report=RETIRE : report_test.rs ne cite pas preuve_manifest.tsv, donc ne charge aucune source du manifeste | truth=RETIRE : report_truth_test.rs ne cite pas preuve_manifest.tsv, donc ne charge aucune source du manifeste
+# fixtures : 88 fichiers dont 68 de lignes et 7 de capture ; 180 paires Rust/Python
+# suivi    : 1 entree(s) NON versionnee(s) par git (invisible sur un clone propre)
+# captures : 1 capture(s) rattachee(s) ; 0 grief(s) ; 33 fait(s) logique(s)
+# roles    : convergence=convergence_test.rs cite py_all_refs.json | lignes=rows_test.rs cite py_rows/manifest.json | bruit=convergence_test.rs cite noise_refs.json | capture=RETIRE : capture_test.rs ne cite pas preuve_manifest.tsv (ou n'existe pas), donc aucune capture n'est confrontee au contrat | cli=RETIRE : cli_test.rs ne cite pas preuve_manifest.tsv, donc ne charge aucune source du manifeste | report=RETIRE : report_test.rs ne cite pas preuve_manifest.tsv, donc ne charge aucune source du manifeste | truth=RETIRE : report_truth_test.rs ne cite pas preuve_manifest.tsv, donc ne charge aucune source du manifeste
 type	cle	fichier	format	octets	sha256	contenu	suivi	roles	source
 source	15e6723	logs/ngsoti/15e67237cfda7a9b6cd6d27af76b315c79ad65daeec127f84128904b8c7757dd/kunai.jsonl.gz	jsonl.gz	949940	ceb2e58b225fe6bd586fae070c1e591832a65263011460e627419e0de02cd7b1	3dbfdcbb13cfe10f8d48f7e878c8dab20c5e625e9af6423849c6a21fff6eeb2b	oui	convergence,lignes,bruit	15e67237cfda7a9b6cd6d27af76b315c79ad65daeec127f84128904b8c7757dd
 source	17d8569	logs/ngsoti/17d8569d683f39d71f051cc0d2d33a662e549635cd74460c72ba1e49224bc35c/kunai.jsonl.gz	jsonl.gz	105020	c54d5018a7e32375e88580f1364dad8fab3be2c2b2145564a3faea2a71a489e5	ca336917ea972e273708b01d7a5437dfd99d41f7ffb11ede7bbd0d3ba32a9128	oui	convergence,lignes,bruit	17d8569d683f39d71f051cc0d2d33a662e549635cd74460c72ba1e49224bc35c
@@ -31,7 +32,7 @@ fixture	readme_gt.json	rust-version/tests/readme_gt.json	json	467130	f529416d6be
 fixture	readme_gt_sources.tsv	rust-version/tests/readme_gt_sources.tsv	tsv	2710	12633981680e30180d79e62cdaae4f8774c3edf6d40d3d891229ec9df036fa83	-	oui	gt_capture,gt_manifeste,parite	-
 fixture	regles_conversion.tsv	rust-version/tests/regles_conversion.tsv	tsv	2873	e9b935e22ece8efa9d9bac2b1dfa4c72d3829d9381a6537a9d6f3b41da16a2db	-	oui	gt_audit,gt_capture,gt_manifeste,parite	-
 fixture	gen_readme_gt.sh	rust-version/tests/gen_readme_gt.sh	sh	62702	94245041245e98e42f2852b1e806bfd43e8fcffe98f5a0cbf8056e87cd42dccc	-	oui	gt_manifeste,parite	-
-fixture	py_all_refs.json	rust-version/tests/py_all_refs.json	json	3332	c78376636b2c097e4c274d575994c45cce3b8898e5e8dbf6c880e581a9b4c259	-	oui	convergence	-
+fixture	py_all_refs.json	rust-version/tests/py_all_refs.json	json	3332	c78376636b2c097e4c274d575994c45cce3b8898e5e8dbf6c880e581a9b4c259	-	oui	capture,convergence	-
 fixture	noise_refs.json	rust-version/tests/noise_refs.json	json	615	a80c8b6266396cf56a0a3f91bd2852abfb47557f977c2e68e1be66bb34b82d9a	-	oui	convergence	-
 fixture	noise_baseline.json	rust-version/tests/noise_baseline.json	json	618	18600d2d70a24024192ac0259a7a843eb1a170a93202c38445c59da3c281c768	-	oui	convergence	-
 fixture	cfg_profiles_refs.json	rust-version/tests/cfg_profiles_refs.json	json	49180	6d3ce76ac3fb98af2cc89ba50de4a05fd433c08be2e9debf2123e77b39355770	-	oui	config	-
@@ -39,6 +40,7 @@ fixture	report_md_ref.md	rust-version/tests/report_md_ref.md	md	5676	9daf9820d2b
 fixture	report_json_digest.json	rust-version/tests/report_json_digest.json	json	1396	c7e6c6e21824a949373b59f76d433f891525f08e2b9c08ffad4b750aff28e5a5	-	oui	truth	-
 fixture	parite_rust_nu.tsv	rust-version/tests/parite_rust_nu.tsv	tsv	133556	8eb9bc8ac27487abe51250219f5207e41841cd46f8832dfd134ae8498f33ba3d	-	oui	parite,parite_contredit	-
 fixture	py_rows/manifest.json	rust-version/tests/py_rows/manifest.json	json	60901	a61e26cb77a09184af1c9922d2336c17da7d9c644f23ad8a4e85e725b4d3433a	-	oui	lignes	-
+fixture	capture_json_digest.json	rust-version/tests/capture_json_digest.json	json	7506	93a35351328b2dc587a11cae452818c7574b388f3524d62632a58ba58464555d	-	non	capture	-
 fixture	py_rows/15e6723/connect.parquet	rust-version/tests/py_rows/15e6723/connect.parquet	parquet	3984	f073c266964d66bc8421583a7cae4f3526c4fe539138f7abe23ad3789f1b98bc	-	oui	lignes	15e6723
 fixture	py_rows/15e6723/dns_query.parquet	rust-version/tests/py_rows/15e6723/dns_query.parquet	parquet	4171	db12d96ba94237a3c490315cf7f1d181c3cec8833de1a8f7042dd21bfd86cee1	-	oui	lignes	15e6723
 fixture	py_rows/15e6723/execve.parquet	rust-version/tests/py_rows/15e6723/execve.parquet	parquet	2302	bc48b3b51987005d11a53a259400c76cb548092e7e45434882c071e9fab6be37	-	oui	lignes	15e6723
@@ -107,6 +109,13 @@ fixture	py_rows/eventsreg/send_data.parquet	rust-version/tests/py_rows/eventsreg
 fixture	py_rows/fa0defd/connect.parquet	rust-version/tests/py_rows/fa0defd/connect.parquet	parquet	3702	a2814e7bf757761b3bf74b437a42e9555c204dc9872a3025c770cf53fbf43492	-	oui	lignes	fa0defd
 fixture	py_rows/fa0defd/execve.parquet	rust-version/tests/py_rows/fa0defd/execve.parquet	parquet	3176	f7cc7134e6af07eedb93a3f413cf3d0e4135701ef44f87f42ba1ac88ae4627dc	-	oui	lignes	fa0defd
 fixture	py_rows/fa0defd/send_data.parquet	rust-version/tests/py_rows/fa0defd/send_data.parquet	parquet	4405	0a67e605df2d4b1e3626d22a31a78a79103284362fa708ed038d07165bf01550	-	oui	lignes	fa0defd
+fixture	22e4a57/rapport/22e4a57_execve14_connect10_send_data807_dns_query4_mmap_exec3.md	rust-version/tests/readme_gt_sources/scanresult20261214_162641/22e4a57_execve14_connect10_send_data807_dns_query4_mmap_exec3.md	md	9781	a7d037061e842f64c281b988acbe29af71b5e9335f4ae2f8dca4bee07036e9e3	-	oui	AUCUN	22e4a57
+fixture	22e4a57/rapport/22e4a57_execve14_connect10_send_data807_dns_query4_mmap_exec3.json	rust-version/tests/readme_gt_sources/scanresult20261214_162641/22e4a57_execve14_connect10_send_data807_dns_query4_mmap_exec3.json	json	296983	877c36c0dade7cb8b11392d83d475f5938dd4c1d52d507819aed422060b512a3	-	oui	AUCUN	22e4a57
+fixture	22e4a57/rapport/detections_connect.parquet	rust-version/tests/readme_gt_sources/scanresult20261214_162641/detections_connect.parquet	parquet	4156	e4c41e4c20e888a124a3c9f019a7885a7e806fe488fb0bece7df089e78cbbef1	-	oui	AUCUN	22e4a57
+fixture	22e4a57/rapport/detections_dns_query.parquet	rust-version/tests/readme_gt_sources/scanresult20261214_162641/detections_dns_query.parquet	parquet	3779	5c3ccf7d2896276862c16e0782cc2176d7e23a3735cecff7ef8c9ba1c186dedd	-	oui	AUCUN	22e4a57
+fixture	22e4a57/rapport/detections_execve.parquet	rust-version/tests/readme_gt_sources/scanresult20261214_162641/detections_execve.parquet	parquet	3230	81b588ba8d0086e81e34667d60693495f40b87f1ec2d06057f5f8f4fc0c5b209	-	oui	AUCUN	22e4a57
+fixture	22e4a57/rapport/detections_mmap_exec.parquet	rust-version/tests/readme_gt_sources/scanresult20261214_162641/detections_mmap_exec.parquet	parquet	3031	8a4ede9936c3f7aea6e07426ea252610787139b95fc8d13be756735e29480483	-	oui	AUCUN	22e4a57
+fixture	22e4a57/rapport/detections_send_data.parquet	rust-version/tests/readme_gt_sources/scanresult20261214_162641/detections_send_data.parquet	parquet	15915	c35da6fdf24285ba72098dcc09014de0f078dcb302cdc1daa3c8da4b32ace4a6	-	oui	AUCUN	22e4a57
 attente	nb_sources_attendues	-	-	-	18	-	oui	convergence,lignes	cles de py_all_refs.json
 attente	nb_sources_avec_entree	-	-	-	18	-	oui	convergence,lignes	miroirs nommes par le sha complet de la source
 attente	nb_cas_readme	-	-	-	214	-	oui	cli,report,truth	cas de readme_gt.json
@@ -115,5 +124,40 @@ attente	nb_sources_bruit	-	-	-	3	-	oui	bruit	cles de noise_refs.json
 attente	nb_familles_agregats	-	-	-	10	-	oui	convergence,lignes	familles d'agregats par source
 attente	nb_fichiers_lignes	-	-	-	68	-	oui	lignes	fichiers de py_rows/
 attente	nb_paires_testees_lignes	-	-	-	180	-	oui	lignes	paires Rust/Python de lignes de detection
-attente	nb_entrees_non_suivies	-	-	-	0	-	oui	bruit,config,convergence,gt_audit,gt_capture,gt_manifeste,lignes,parite,parite_contredit,truth	entrees absentes d'un clone propre
-attente	nb_fixtures_mortes	-	-	-	0	-	oui	bruit,config,convergence,gt_audit,gt_capture,gt_manifeste,lignes,parite,parite_contredit,truth	toute fixture a un lecteur identifie
+attente	nb_entrees_non_suivies	-	-	-	1	-	oui	bruit,capture,config,convergence,gt_audit,gt_capture,gt_manifeste,lignes,parite,parite_contredit,truth	MANQUANT : rust-version/tests/capture_json_digest.json
+attente	nb_fixtures_mortes	-	-	-	7	-	oui	bruit,capture,config,convergence,gt_audit,gt_capture,gt_manifeste,lignes,parite,parite_contredit,truth	MANQUANT : 22e4a57/rapport/22e4a57_execve14_connect10_send_data807_dns_query4_mmap_exec3.md; 22e4a57/rapport/22e4a57_execve14_connect10_send_data807_dns_query4_mmap_exec3.json; 22e4a57/rapport/detections_connect.parquet; 22e4a57/rapport/detections_dns_query.parquet; 22e4a57/rapport/detections_execve.parquet; 22e4a57/rapport/detections_mmap_exec.parquet; 22e4a57/rapport/detections_send_data.parquet
+attente	nb_captures_versionnees	-	-	-	1	-	oui	capture	captures rattachees a une source du contrat
+attente	nb_griefs_capture	-	-	-	0	-	oui	capture	captures conformes (forme, nom derive, lien, projection)
+attente	capture_nom_rapport/22e4a57	-	-	-	22e4a57_execve14_connect10_send_data807_dns_query4_mmap_exec3	-	oui	capture	fait logique d'une capture versionnee
+attente	capture_sha256_json_normalise/22e4a57	-	-	-	de1e03104190ee91a917eb95f0d1342ca641dca0060a0471b9711a9931bb3202	-	oui	capture	fait logique d'une capture versionnee
+attente	capture_octets_json_normalise/22e4a57	-	-	-	296809	-	oui	capture	fait logique d'une capture versionnee
+attente	hauteur_capture/22e4a57/bpf_prog_load	-	-	-	0	-	oui	capture	fait logique d'une capture versionnee
+attente	signature_capture/22e4a57/bpf_prog_load	-	-	-	-	-	oui	capture	fait logique d'une capture versionnee
+attente	digeste_lignes_capture/22e4a57/bpf_prog_load	-	-	-	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	-	oui	capture	fait logique d'une capture versionnee
+attente	hauteur_capture/22e4a57/connect	-	-	-	10	-	oui	capture	fait logique d'une capture versionnee
+attente	signature_capture/22e4a57/connect	-	-	-	utc_time:BYTE_ARRAY:STRING;task_name:BYTE_ARRAY:STRING;task_pid:INT64:AUCUN;command_line:BYTE_ARRAY:STRING;src_ip:BYTE_ARRAY:STRING;dst_ip:BYTE_ARRAY:STRING;dst_port:INT64:AUCUN;dst_public:BOOLEAN:AUCUN;fqdn:BYTE_ARRAY:STRING;evidence:BYTE_ARRAY:STRING	-	oui	capture	fait logique d'une capture versionnee
+attente	digeste_lignes_capture/22e4a57/connect	-	-	-	7dd55999dfc281f434bc85230e9c6faa19ab9482ac21474d9b99a40bd4e609ac	-	oui	capture	fait logique d'une capture versionnee
+attente	hauteur_capture/22e4a57/dns_query	-	-	-	4	-	oui	capture	fait logique d'une capture versionnee
+attente	signature_capture/22e4a57/dns_query	-	-	-	utc_time:BYTE_ARRAY:STRING;task_name:BYTE_ARRAY:STRING;task_pid:INT64:AUCUN;command_line:BYTE_ARRAY:STRING;query:BYTE_ARRAY:STRING;response:BYTE_ARRAY:STRING;dns_server_ip:BYTE_ARRAY:STRING;evidence:BYTE_ARRAY:STRING	-	oui	capture	fait logique d'une capture versionnee
+attente	digeste_lignes_capture/22e4a57/dns_query	-	-	-	769c5c3ca58f14b5807c75d4307d2072a28602269336b2382a33d8c171129866	-	oui	capture	fait logique d'une capture versionnee
+attente	hauteur_capture/22e4a57/execve	-	-	-	14	-	oui	capture	fait logique d'une capture versionnee
+attente	signature_capture/22e4a57/execve	-	-	-	utc_time:BYTE_ARRAY:STRING;task_name:BYTE_ARRAY:STRING;task_pid:INT64:AUCUN;command_line:BYTE_ARRAY:STRING;evidence:BYTE_ARRAY:STRING	-	oui	capture	fait logique d'une capture versionnee
+attente	digeste_lignes_capture/22e4a57/execve	-	-	-	4da15d2b348ac09820b917aca5a353328730f7c4f65ecb9826cda683c1df272b	-	oui	capture	fait logique d'une capture versionnee
+attente	hauteur_capture/22e4a57/file_create	-	-	-	0	-	oui	capture	fait logique d'une capture versionnee
+attente	signature_capture/22e4a57/file_create	-	-	-	-	-	oui	capture	fait logique d'une capture versionnee
+attente	digeste_lignes_capture/22e4a57/file_create	-	-	-	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	-	oui	capture	fait logique d'une capture versionnee
+attente	hauteur_capture/22e4a57/ioc	-	-	-	0	-	oui	capture	fait logique d'une capture versionnee
+attente	signature_capture/22e4a57/ioc	-	-	-	-	-	oui	capture	fait logique d'une capture versionnee
+attente	digeste_lignes_capture/22e4a57/ioc	-	-	-	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	-	oui	capture	fait logique d'une capture versionnee
+attente	hauteur_capture/22e4a57/kill	-	-	-	0	-	oui	capture	fait logique d'une capture versionnee
+attente	signature_capture/22e4a57/kill	-	-	-	-	-	oui	capture	fait logique d'une capture versionnee
+attente	digeste_lignes_capture/22e4a57/kill	-	-	-	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	-	oui	capture	fait logique d'une capture versionnee
+attente	hauteur_capture/22e4a57/mmap_exec	-	-	-	3	-	oui	capture	fait logique d'une capture versionnee
+attente	signature_capture/22e4a57/mmap_exec	-	-	-	utc_time:BYTE_ARRAY:STRING;task_name:BYTE_ARRAY:STRING;task_pid:INT64:AUCUN;command_line:BYTE_ARRAY:STRING;mapped_path:BYTE_ARRAY:STRING;evidence:BYTE_ARRAY:STRING	-	oui	capture	fait logique d'une capture versionnee
+attente	digeste_lignes_capture/22e4a57/mmap_exec	-	-	-	a618ef2707bebae077cbca155c0c732cf1a713c54dbb15edde4bc8f00d2874ed	-	oui	capture	fait logique d'une capture versionnee
+attente	hauteur_capture/22e4a57/prctl	-	-	-	0	-	oui	capture	fait logique d'une capture versionnee
+attente	signature_capture/22e4a57/prctl	-	-	-	-	-	oui	capture	fait logique d'une capture versionnee
+attente	digeste_lignes_capture/22e4a57/prctl	-	-	-	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	-	oui	capture	fait logique d'une capture versionnee
+attente	hauteur_capture/22e4a57/send_data	-	-	-	807	-	oui	capture	fait logique d'une capture versionnee
+attente	signature_capture/22e4a57/send_data	-	-	-	utc_time:BYTE_ARRAY:STRING;task_name:BYTE_ARRAY:STRING;task_pid:INT64:AUCUN;command_line:BYTE_ARRAY:STRING;src_ip:BYTE_ARRAY:STRING;dst_ip:BYTE_ARRAY:STRING;dst_port:INT64:AUCUN;data_size:INT64:AUCUN;data_entropy:DOUBLE:AUCUN;dst_public:BOOLEAN:AUCUN;fqdn:BYTE_ARRAY:STRING;evidence:BYTE_ARRAY:STRING	-	oui	capture	fait logique d'une capture versionnee
+attente	digeste_lignes_capture/22e4a57/send_data	-	-	-	24aa256d6b7010859c9792959faf22475309481310ebd941f891fe04bad72d74	-	oui	capture	fait logique d'une capture versionnee

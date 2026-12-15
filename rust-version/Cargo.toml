@@ -14,6 +14,13 @@ serde_json = { version = "1", features = ["preserve_order"] }
 serde = { version = "1", features = ["derive"] }
 anyhow = "1"
 sha2 = "0.11.3"
+# Codec ZSTD pour le lecteur Parquet autonome des tests (`tests/lecture_parquet.rs`).
+# Les Parquet de capture de reference sont ecrits par le pipeline de reference
+# (arrow-cpp/Polars) en COMPRESSION_ZSTD + pages de dictionnaire : sans ce codec,
+# les faits logiques contractuels (hauteur, signature, digeste de lignes) n'ont
+# aucun second lecteur en Rust. `zstd` n'est PAS utilise par le moteur (`src/`) :
+# il ne sert qu'a prouver.
+zstd = "0.13"
 
 [profile.release]
 lto = "thin"

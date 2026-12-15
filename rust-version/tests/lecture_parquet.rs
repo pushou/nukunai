@@ -182,8 +182,15 @@ impl Sha256 {
             self.compresser(&bloc);
             d = &d[64..];
         }
-        self.tampon[..d.len()].copy_from_slice(d);
-        self.occupe = d.len();
+        // N'ECRASER `occupe` que s'il reste vraiment des octets a stocker. Sans ce
+        // garde, un appel de remplissage d'un seul octet consommait son octet dans
+        // la branche `occupe > 0`, laissait `d` vide, puis `self.occupe = d.len()`
+        // remisait le curseur a 0 : le bourrage SHA-256 (`while occupe != 56`)
+        // tournait a l'infini sans jamais remplir le bloc.
+        if !d.is_empty() {
+            self.tampon[..d.len()].copy_from_slice(d);
+            self.occupe = d.len();
+        }
     }
 
     fn finaliser(mut self) -> [u8; 32] {
@@ -278,7 +285,18 @@ mod tests_sha256 {
         );
         assert_eq!(
             hexa(&sha256_octets(&[b'a'; 56])),
-            "f26d2f3fc74b1166446a9d042a6ff5306e50a5f274806a36471614bcb463a66d"
+            "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a"
+        );
+        // 56 octets pile : le bloc de bourrage deborde, il faut UN bloc de plus.
+        // Ces vecteurs sont le seul controle possible du remplissage ; la valeur
+        // precedente etait recopiee de travers, pas le code qui etait faux.
+        assert_eq!(
+            hexa(&sha256_octets(&[b'a'; 55])),
+            "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318"
+        );
+        assert_eq!(
+            hexa(&sha256_octets(&[b'a'; 64])),
+            "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb"
         );
         // haches partielles = hache totale : le bourrage ne doit pas dependre du decoupage
         let mut h = Sha256::nouveau();
@@ -2141,14 +2159,17 @@ fn lire_valeurs_plain(
     let figure = colonne.figure.clone();
     match figure {
         Figure::B00 => {
-            // BOOLEAN PLAIN : un bit par valeur, poids fort d'abord
+            // BOOLEAN PLAIN : un bit par valeur, POIDS FAIBLE D'ABORD. Le corps
+            // `ff 03` de `dst_public` (min=max=0x01 dans le pied de page, et
+            // PyArrow rend les 10 lignes a true) le prouve : lu poids fort
+            // d'abord, les deux dernieres valeurs seraient fausses.
             let groupes = n.div_ceil(8);
             if *position + groupes > corps.len() {
                 return Err(format!("{contexte} : BOOLEAN PLAIN tronque"));
             }
             for i in 0..n {
                 let o = corps[*position + i / 8];
-                sortie.push(Valeur::B00(((o >> (7 - (i % 8))) & 1) != 0));
+                sortie.push(Valeur::B00(((o >> (i % 8)) & 1) != 0));
             }
             *position += groupes;
         }
@@ -3099,29 +3120,40 @@ mod tests {
 
     #[test]
     fn dictionnaire_d_un_seul_element_a_une_largeur_d_index_de_0() {
-        // largeur 0 : la page de donnee n'a que l'octet de largeur, 0 bit.
-        let bloc: &[u8] = &[0];
-        let (v, _) = rle_hybride(&bloc[1..], 0, Some(3), "test").expect("largeur 0");
-        assert!(v.is_empty(), "aucun bit porte : aucune valeur");
-        // un run de 3 zero a largeur 0 est licite mais ne porte rien
-        let (v, _) = rle_hybride(&[0x06, 0x00], 0, None, "test").expect("run 0 bit");
-        assert_eq!(v, vec![0u32, 0u32, 0u32]);
-        // leurre : forcer la largeur a 1 fait lire 8 indices par bloc au lieu de 7
-        let (v1, _) = rle_hybride(&[0x01, 0x00], 1, None, "test").expect("largeur 1");
+        // Octets REELS d'une page `mapped_path` de detections_mmap_exec : octet de
+        // largeur 0, puis un seul en-tete 0x03 = (1 groupe << 1) | 1. Un groupe
+        // bit-pack porte toujours 8 valeurs ; a largeur 0 il ne porte AUCUN octet
+        // de payload mais represente quand meme 8 index, tous 0. C'est ce que
+        // rend une colonne a valeur unique : un dictionnaire d'un seul element.
+        let (v, _) = rle_hybride(&[0x03], 0, None, "test").expect("largeur 0 bit-pack");
+        assert_eq!(v, vec![0u32; 8], "un groupe = 8 index, meme a largeur 0");
+        // run a largeur 0 : en-tete 0x06 = 3 repetitions, et AUCUN octet de valeur
+        // (la valeur tient sur 0 bit). Relire un octet de valeur la aurait mange
+        // l'octet suivant de la page.
+        let (v, _) = rle_hybride(&[0x06], 0, None, "test").expect("run 0 bit");
+        assert_eq!(v, vec![0u32; 3]);
+        // Leurre : la MEME page lue avec largeur 1 reclame 1 octet de payload par
+        // groupe. L'en-tete 0x03 ne change pas, mais la largeur declaree par la
+        // page fait la difference : c'est l'octet de largeur, pas un pari.
+        let (v1, _) = rle_hybride(&[0x03, 0x01], 1, None, "test").expect("largeur 1");
         assert_eq!(v1.len(), 8, "1 groupe de 8");
+        assert_eq!(v1[0], 1);
     }
 
     #[test]
     fn rle_hybride_run_et_bit_pack() {
-        // run : en-tete 4<<1 = 8 (0x08), valeur 0x07 sur 1 octet -> sept 7
+        // run : en-tete 0x0e = (7 << 1) | 0 -> sept repetitions de 0x07
         let (v, _) = rle_hybride(&[0x0e, 0x07], 3, Some(7), "test").expect("run");
         assert_eq!(v, vec![7u32; 7]);
-        // bit-pack : 1 groupe de 8, largeur 3 -> 3 octets ; valeurs 0..7
-        let (v, _) = rle_hybride(&[0x01, 0b010_000_000 | 0b000_001_000, 0x00, 0x00], 3, Some(8), "test")
+        // bit-pack : en-tete 0x03 = (1 groupe << 1) | 1, largeur 3 -> 3 octets.
+        // Les bits sont de POIDS FAIBLE, et un groupe vaut 8 valeurs : 0..7.
+        let (v, _) = rle_hybride(&[0x03, 0x88, 0xc6, 0xfa], 3, Some(8), "test")
             .expect("bit-pack");
-        assert_eq!(v.len(), 8);
-        assert_eq!(v[0], 0);
-        assert_eq!(v[1], 1);
+        assert_eq!(v, vec![0u32, 1, 2, 3, 4, 5, 6, 7]);
+        // En-tete 0x01 ne serait PAS un groupe de 8 : c'est (0 << 1) | 1, donc
+        // 0 groupe. L'ecrire pour designer 8 valeurs etait la fixture fautive.
+        let (v, _) = rle_hybride(&[0x01], 3, None, "test").expect("0 groupe");
+        assert!(v.is_empty(), "0 groupe = 0 valeur");
     }
 
     #[test]
@@ -3158,7 +3190,19 @@ mod tests {
         };
         let l = lire_parquet(&chemin).expect("lecture de la fixture");
         assert_eq!(l.hauteur, 10, "detections_connect fait 10 lignes");
-        assert!(l.signature.starts_with("id:"));
+        // La 1re colonne de cette fixture est `utc_time` : la signature porte le
+        // nom REEL du schema aplati, pas un nom suppose depuis le CSV d'entree.
+        assert!(
+            l.signature.starts_with("utc_time:str;"),
+            "signature = {}",
+            l.signature
+        );
+        assert_eq!(
+            l.signature,
+            "utc_time:str;task_name:str;task_pid:ii64;command_line:str;src_ip:str;\
+             dst_ip:str;dst_port:ii64;dst_public:bool;fqdn:str;evidence:str;",
+            "le schema aplati doit rendre EXACTEMENT ces 10 colonnes, dans cet ordre"
+        );
         assert_eq!(l.digeste_attente.len(), 64);
     }
 
