@@ -55,6 +55,18 @@ themes/
 !rust-version/tests/sources_preuves/*/
 !rust-version/tests/sources_preuves/**/*
 
+# CAPTURES DU SCAN DE REFERENCE (celles que le README announce). Le rapport
+# Markdown et le rapport JSON de ce scan sont suivis, mais les Parquet de
+# captures produits par le MEME scan ne l'etaient pas : un test ne peut pas
+# verifier un artefact que git ignore, et un clone propre n'aurait que le
+# rapport. Ces Parquet sont la sortie reelle du moteur, famille par famille, et
+# sont contractes dans le manifeste par role propre (`capture_parquet_*`), donc
+# ils sont forces en git. Comme pour les miroirs, la reigne porte D'ABORD sur le
+# repertoire : git ne descend pas dans un repertoire qu'il a decide d'ignorer, et
+# une negation portee seulement sur le fichier serait muette.
+!rust-version/tests/readme_gt_sources/scanresult*/
+!rust-version/tests/readme_gt_sources/scanresult*/*.parquet
+
 # Le manifeste des preuves est un .tsv (jamais ignore), mais sa presence est
 # rappelee ici parce que c'est lui qui enumere toutes les lignes ci-dessus.
 !rust-version/tests/preuve_manifest.tsv
