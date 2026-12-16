@@ -48,7 +48,6 @@
 //!    l'exactitude attendue ici.
 #![allow(dead_code)]
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -342,8 +341,10 @@ mod tests_sha256 {
 // Thrift compact
 //
 // Format compact : en-tete de champ = demi-octet (delta_d_id << 4 | type), avec
-// 0xF pour une id absolute zigzag-varint. Types : 1/2 booleen porte par le type,
-// 3 i8, 4 i16, 5 i32, 6 i64, 7 double, 8 binaire, 9 struct, 10 liste, 11 map.
+// 0xF pour une id absolute zigzag-varint. Types : 1 booleen vrai, 2 booleen faux,
+// 3 i8, 4 i16, 5 i32, 6 i64, 7 double, 8 binaire, 9 liste, 10 set, 11 map,
+// 12 struct. Le booleen porte sa valeur dans l'en-tete QUAND C'EST UN CHAMP ; comme
+// ELEMENT de liste il paye un octet de payload (voir `sauter_element`).
 // Les enums du format Parquet sont des i32 zigzag-varint.
 // ---------------------------------------------------------------------------
 
@@ -382,6 +383,9 @@ impl<'d> ThriftCompact<'d> {
         }
     }
 
+    /// Une lecture Thrift : l'element decode, et l'empreinte OCTET BRUT de ce
+    /// qu'il a consomme. Les deux comptent, pas la seule structure.
+    ///
     fn octet(&mut self) -> Result<u8, String> {
         let o = *self
             .octets
@@ -470,6 +474,29 @@ impl<'d> ThriftCompact<'d> {
     }
 
     /// saute un champ d'un type qu'on ne modelise pas
+    /// Sauter une VALEUR placee comme ELEMENT d'une liste, d'un set ou d'une map.
+    ///
+    /// Le booleen est le seul type dont la taille change selon la PLACE qu'il
+    /// occupe. Comme CHAMP d'un struct, sa valeur est porte par le type de l'en-tete
+    /// (1 = vrai, 2 = faux) et il ne coute AUCUN octet de payload. Comme ELEMENT
+    /// d'une liste, l'en-tete de la liste ne porte qu'un seul type pour tous les
+    /// elements : chaque booleen paye donc UN OCTET (0 ou 1).
+    ///
+    /// Reutiliser `sauter` dans une liste de booleens ne provoque aucune erreur : le
+    /// octet de payload de 0x02/0x01 est pris pour l'en-tete du CHAMP SUIVANT du
+    /// parent. `0x02` devient `delta 0, type booleen-faux`, donc un numero de champ
+    /// ecrit en long, donc le varint suivant, donc un numero de champ NEGATIF (-13).
+    /// Le lecteur ne bronche pas et decale tout ce qui suit : c'est le piege.
+    fn sauter_element(&mut self, type_: u8) -> Result<(), String> {
+        match type_ {
+            T_BOOL_TRUE | T_BOOL_FALSE => {
+                self.octet()?;
+                Ok(())
+            }
+            _ => self.sauter(type_),
+        }
+    }
+
     fn sauter(&mut self, type_: u8) -> Result<(), String> {
         match type_ {
             T_BOOL_TRUE | T_BOOL_FALSE => Ok(()),
@@ -511,14 +538,14 @@ impl<'d> ThriftCompact<'d> {
             T_LISTE => {
                 let (type_, n) = self.lire_liste()?;
                 for _ in 0..n {
-                    self.sauter(type_)?;
+                    self.sauter_element(type_)?;
                 }
                 Ok(())
             }
             T_SET => {
                 let (type_, n) = self.lire_liste()?;
                 for _ in 0..n {
-                    self.sauter(type_)?;
+                    self.sauter_element(type_)?;
                 }
                 Ok(())
             }
@@ -539,8 +566,8 @@ impl<'d> ThriftCompact<'d> {
                 };
                 let type_valeur = self.octet()? & 0x0f;
                 for _ in 0..n {
-                    self.sauter(type_cle)?;
-                    self.sauter(type_valeur)?;
+                    self.sauter_element(type_cle)?;
+                    self.sauter_element(type_valeur)?;
                 }
                 Ok(())
             }
@@ -633,6 +660,11 @@ enum LogiqueParquet {
 #[derive(Debug, Clone)]
 struct ColonneMeta {
     chemin: Vec<String>,
+    /// `ColumnMetaData.encodings` (champ 2) : la liste des encodages MISERABLEMENT
+    /// annonces par le pied de page. Elle est recoupee avec les en-tetes de page
+    /// reels : un encodage qui apparait dans une page et pas dans la liste, ou
+    /// l'inverse, est un pied de page qui ment sur ce qu'il contient.
+    encodages: Vec<i32>,
     encodage: i32,
     type_: Option<i32>,
     /// `ColumnMetaData.codec` (champ Thrift 4) : codec des corps de pages.
@@ -657,6 +689,20 @@ struct ColonneMeta {
     /// qui produit des en-tetes de page absurdes plutôt que des valeurs fausses.
     decalage_index: Option<i64>,
     decalage_dictionnaire: Option<i64>,
+    /// Les numeros de champs TRAVERSES, dans l'ordre du fichier. Le motif est un
+    /// fait structurel : les fixtures portent exactement {1,2,3,4,5,6,7,9,12},
+    /// plus 11 (dictionary_page_offset) seulement quand un dictionnaire precede
+    /// les pages de donnees. Un champ qui apparait ailleurs qu'attendu est un
+    /// pied de page d'une autre espece, meme s'il se laisse sauter.
+    champs_vus: Vec<i16>,
+    /// Numeros de champs du struct `Statistics` (champ 12) : les fixtures portent
+    /// {3,5,6} (null_count, max_value, min_value), jamais les champs obsoletes
+    /// 1/2/4.
+    champs_statistiques: Vec<i16>,
+    /// `Statistics.null_count` (champ 3 du struct Statistics, champ 12 de
+    /// ColumnMetaData). La somme des null_count des pages de donnees doit le
+    /// reconstituer.
+    nb_nuls: Option<i64>,
 }
 
 #[derive(Debug, Clone)]
@@ -668,15 +714,36 @@ struct Morceau {
     /// la region des pages de DONNEES, pas leur debut. Le prendre pour point de
     /// depart ferait demarrer la lecture au milieu de la colonne suivante.
     decalage_fichier: Option<i64>,
-    /// `ColumnChunk.offset_index_offset` (4), `offset_index_length` (5),
-    /// `column_index_offset` (6), `column_index_length` (7). ColumnChunk n'a
-    /// PAS de champ de taille : la seule longueur d'une colonne est
-    /// `ColumnMetaData.total_compressed_size`. Prendre le champ 6 pour une
-    /// taille ferait marcher en pages par-dessus le pied de page.
+    /// `ColumnChunk.offset_index_offset` (4) et `column_index_offset` (6) sont des
+    /// `i64` ; `offset_index_length` (5) et `column_index_length` (7) sont des
+    /// `i32` dans `parquet.thrift`. Les lire comme des `i64` ne rapporte rien d'absurde
+    /// : le motif `(5, T_I64)` ne correspond simplement jamais, le champ tombe dans le
+    /// bras de rattrapage et la longueur est JETEE en silence. Le fichier, lui, reste
+    /// intact. C'est le piege exactement : la lecture marche, la preuve manque.
     decalage_index_defilement: Option<i64>,
-    longueur_index_defilement: Option<i64>,
+    longueur_index_defilement: Option<i32>,
     decalage_index_colonne: Option<i64>,
-    longueur_index_colonne: Option<i64>,
+    longueur_index_colonne: Option<i32>,
+    /// Region OCTET BRUT du `ColumnMetaData` tel qu'il est ecrit DANS LE PIED DE
+    /// PAGE, exprimee en decalages relatifs au tampon du pied. `Some((a, b))`
+    /// veut dire : les octets `b[a..b]` du pied SONT la description de cette
+    /// colonne. C'est la seule facon de prouver plus tard que la copie en ligne
+    /// observee dans le corps est la MEME ecriture, octet pour octet, et pas un
+    /// struct qui se trouve decoder pareil.
+    empreinte_meta: Option<(usize, usize)>,
+    /// Region octet brute du `ColumnChunk` entier dans le pied de page.
+    empreinte_morceau: Option<(usize, usize)>,
+    /// Les numeros de champs TRAVERSES par le `ColumnChunk`, dans l'ordre du
+    /// fichier : les fixtures portent exactement {2,3,4,5,6,7}. Le champ 1
+    /// (file_path) n'apparait jamais : aucune colonne n'est stockee a part.
+    champs_vus: Vec<i16>,
+    /// Position (relativement au tampon du pied) des octets de la varint
+    /// `offset_index_length` (champ 5) puis `column_index_length` (champ 7).
+    /// C'est le seul octet qui, corrompu, change une LONGUEUR DECLAREE sans
+    /// toucher au Thrift qui la suit : les demolitions ont besoin de le viser
+    /// exactement.
+    position_longueur_defilement: Option<(usize, usize)>,
+    position_longueur_colonne: Option<(usize, usize)>,
 }
 
 #[derive(Debug, Clone)]
@@ -686,19 +753,37 @@ struct GroupeLignes {
     /// `RowGroup.total_byte_size` (champ Thrift 2) : somme des tailles NON
     /// compressees annoncees par les colonnes.
     taille_totale: i64,
-    /// `RowGroup.file_offset` (5, obsolete), `total_compressed_size` (6) et
-    /// `total_uncompressed_size` (7). Le champ 7 vaut 0 dans les fichiers
-    /// Polars : autre raison de ne pas se fier aux resumés du groupe et de tout
-    /// reconstituer par la marche en pages.
+    /// `RowGroup.file_offset` (5, obsolete) et `total_compressed_size` (6).
+    /// Le champ 7 de RowGroup n'EST PAS `total_uncompressed_size` mais `ordinal`
+    /// (un `i16`) : `total_uncompressed_size` n'existe pas dans RowGroup. Les
+    /// resumes du groupe ne sont donc pas une preuve ; la marche en pages si.
     decalage_fichier: i64,
     total_compresse: i64,
-    total_non_compresse: i64,
+    /// `RowGroup.ordinal` (7), un `i16` : l'identifiant du groupe dans le fichier.
+    ordinal: Option<i16>,
+    /// Numeros de champs TRAVERSES par le `RowGroup`, dans l'ordre du fichier :
+    /// {1,2,3,5,6,7}, jamais 4 (`sorting_columns`) : les groupes ne sont pas
+    /// tries.
+    champs_vus: Vec<i16>,
 }
 
 #[derive(Debug, Clone)]
 struct MetaDonnees {
     schema: Vec<ElementSchema>,
     groupes: Vec<GroupeLignes>,
+    /// `FileMetaData.num_rows` (champ 3) : la somme des `RowGroup.num_rows` doit
+    /// y retomber.
+    nb_lignes: i64,
+    /// `FileMetaData.created_by` (champ 6) : signature de l'ecrivain, ici
+    /// `"Polars"` sur toutes les fixtures.
+    cree_par: Option<String>,
+    /// `FileMetaData.key_value_metadata` (champ 5) : une entree par fichier.
+    nb_cles_valeurs: usize,
+    /// `FileMetaData.column_orders` (champ 7) : une entree par feuille du schema.
+    colonne_ordres: usize,
+    /// Numeros de champs TRAVERSES par le `FileMetaData`, dans l'ordre du
+    /// fichier : les fixtures portent exactement {1,2,3,4,5,6,7}.
+    champs_vus: Vec<i16>,
 }
 
 fn lire_element_schema(t: &mut ThriftCompact) -> Result<ElementSchema, String> {
@@ -958,6 +1043,7 @@ fn lire_entier(t: &mut ThriftCompact) -> Result<(u8, bool), String> {
 fn lire_colonne_meta(t: &mut ThriftCompact) -> Result<ColonneMeta, String> {
     let mut c = ColonneMeta {
         chemin: Vec::new(),
+        encodages: Vec::new(),
         encodage: -1,
         type_: None,
         codec: COMPRESSION_PLAIN,
@@ -967,6 +1053,9 @@ fn lire_colonne_meta(t: &mut ThriftCompact) -> Result<ColonneMeta, String> {
         data_page_offset: 0,
         decalage_index: None,
         decalage_dictionnaire: None,
+        champs_vus: Vec::new(),
+        champs_statistiques: Vec::new(),
+        nb_nuls: None,
     };
     let sauvegarde = t.dernier_identifiant;
     t.dernier_identifiant = 0;
@@ -976,6 +1065,7 @@ fn lire_colonne_meta(t: &mut ThriftCompact) -> Result<ColonneMeta, String> {
             ChampThrift::Arrete => break,
             ChampThrift::Suivant { type_, identifiant } => (type_, identifiant),
         };
+        c.champs_vus.push(id);
         match (id, type_) {
             // Les numeros de champs viennent de `parquet.thrift`, pas de l'ordre
             // dans lequel le fichier a ete ecrit. Un type Thrift qui ne correspond
@@ -986,11 +1076,15 @@ fn lire_colonne_meta(t: &mut ThriftCompact) -> Result<ColonneMeta, String> {
             (2, T_LISTE) => {
                 // `encodings` : sommaire des encodages de la colonne, dictionnaire
                 // compris. L'encodage qui compte est celui de chaque EN-TETE DE PAGE
-                // ; on consomme la liste sans y croire.
+                // ; on consomme la liste sans y croire. Mais on la RETIENT : c'est
+                // elle que la marche doit retrouver page par page.
                 let (type_elem, n) = t.lire_liste()?;
                 for _ in 0..n {
                     if type_elem == T_I32 {
-                        t.i32_lu()?;
+                        let e = t.i32_lu()?;
+                        if !c.encodages.contains(&e) {
+                            c.encodages.push(e);
+                        }
                     } else {
                         t.sauter(type_elem)?;
                     }
@@ -1034,7 +1128,29 @@ fn lire_colonne_meta(t: &mut ThriftCompact) -> Result<ColonneMeta, String> {
             // `statistics` : c'est un STRUCT (12), pas un i64 (6) ; le lire comme un
             // i64 deplace le curseur de quelques octets et le `dictionary_page_offset`
             // suivant devient un nombre au hasard.
-            (12, _) | (13, _) | (14, _) | (15, _) | (16, _) => t.sauter(type_)?,
+            (12, T_STRUCT) => {
+                // `statistics` : un struct dont on retient la NULL_COUNT (champ
+                // 3). Le motif de champs {3,5,6} fait partie de la preuve : les
+                // stats des fixtures portent null_count, max_value, min_value,
+                // jamais les champs obsoletes 1/2/4.
+                let sauve2 = t.dernier_identifiant;
+                t.dernier_identifiant = 0;
+                loop {
+                    match t.lire_champ()? {
+                        ChampThrift::Arrete => break,
+                        ChampThrift::Suivant { type_, identifiant } => {
+                            c.champs_statistiques.push(identifiant);
+                            if identifiant == 3 && type_ == T_I64 {
+                                c.nb_nuls = Some(t.i64_lu()?);
+                            } else {
+                                t.sauter(type_)?;
+                            }
+                        }
+                    }
+                }
+                t.dernier_identifiant = sauve2;
+            }
+            (13, _) | (14, _) | (15, _) | (16, _) => t.sauter(type_)?,
             (_, _) => t.sauter(type_)?,
         }
     }
@@ -1071,21 +1187,36 @@ fn lire_morceau_colonne(t: &mut ThriftCompact) -> Result<Morceau, String> {
         longueur_index_defilement: None,
         decalage_index_colonne: None,
         longueur_index_colonne: None,
+        empreinte_meta: None,
+        empreinte_morceau: None,
+        champs_vus: Vec::new(),
+        position_longueur_defilement: None,
+        position_longueur_colonne: None,
     };
     let sauvegarde = t.dernier_identifiant;
     t.dernier_identifiant = 0;
+    let debut_morceau = t.position;
     loop {
         let champ = t.lire_champ()?;
         let (type_, id) = match champ {
             ChampThrift::Arrete => break,
             ChampThrift::Suivant { type_, identifiant } => (type_, identifiant),
         };
+        sortie.champs_vus.push(id);
         match (id, type_) {
             // 1 = file_path (colonnes en fichier separe), 2 = file_offset
             // (OBSOLETE : voir le champ ci-dessous).
             (1, T_BINAIRE) => t.sauter(type_)?,
             (2, T_I64) => sortie.decalage_fichier = Some(t.i64_lu()?),
-            (3, T_STRUCT) => sortie.colonne = Some(lire_colonne_meta(t)?),
+            (3, T_STRUCT) => {
+                // Le struct commence JUSTE APRES son en-tete de champ : `t.position`
+                // a cet instant est le premier octet de la valeur, et le retour de
+                // `lire_colonne_meta` laisse le curseur sur l'arret consomme. La
+                // region capturee est donc exactement l'ecriture Thrift complete.
+                let debut = t.position;
+                sortie.colonne = Some(lire_colonne_meta(t)?);
+                sortie.empreinte_meta = Some((debut, t.position));
+            }
             // 4..7 = index de defilement et index de colonne. Ces paires
             // (offset, longueur) sont les SEULS octets de la colonne hors des
             // pages : la marche en pages doit les exclure pour que la somme des
@@ -1093,13 +1224,22 @@ fn lire_morceau_colonne(t: &mut ThriftCompact) -> Result<Morceau, String> {
             // prendre pour une taille (le 6 en particulier) ferait deborder la
             // marche bien au-dela de la colonne.
             (4, T_I64) => sortie.decalage_index_defilement = Some(t.i64_lu()?),
-            (5, T_I64) => sortie.longueur_index_defilement = Some(t.i64_lu()?),
+            (5, T_I32) => {
+                let avant = t.position;
+                sortie.longueur_index_defilement = Some(t.i32_lu()?);
+                sortie.position_longueur_defilement = Some((avant, t.position));
+            }
             (6, T_I64) => sortie.decalage_index_colonne = Some(t.i64_lu()?),
-            (7, T_I64) => sortie.longueur_index_colonne = Some(t.i64_lu()?),
+            (7, T_I32) => {
+                let avant = t.position;
+                sortie.longueur_index_colonne = Some(t.i32_lu()?);
+                sortie.position_longueur_colonne = Some((avant, t.position));
+            }
             _ => t.sauter(type_)?,
         }
     }
     t.dernier_identifiant = sauvegarde;
+    sortie.empreinte_morceau = Some((debut_morceau, t.position));
     if sortie.colonne.is_none() {
         return Err("ColumnChunk : champ 3 `meta_data` absent".to_string());
     }
@@ -1142,7 +1282,8 @@ fn lire_groupe_lignes(t: &mut ThriftCompact) -> Result<GroupeLignes, String> {
         taille_totale: 0,
         decalage_fichier: 0,
         total_compresse: 0,
-        total_non_compresse: 0,
+        ordinal: None,
+        champs_vus: Vec::new(),
     };
     let sauvegarde = t.dernier_identifiant;
     t.dernier_identifiant = 0;
@@ -1152,6 +1293,7 @@ fn lire_groupe_lignes(t: &mut ThriftCompact) -> Result<GroupeLignes, String> {
             ChampThrift::Arrete => break,
             ChampThrift::Suivant { type_, identifiant } => (type_, identifiant),
         };
+        g.champs_vus.push(id);
         match (id, type_) {
             (1, T_LISTE) => {
                 let (type_elem, n) = t.lire_liste()?;
@@ -1165,14 +1307,16 @@ fn lire_groupe_lignes(t: &mut ThriftCompact) -> Result<GroupeLignes, String> {
                 }
             }
             (2, T_I64) => g.taille_totale = t.i64_lu()?,
-            // 3 = `ordinal_encoding` (liste), 5 = `file_offset` obsolete, 6 =
-            // `total_compressed_size`, 7 = `total_uncompressed_size`. Le champ 7
-            // vaut 0 dans les fichiers Polars : les resumes du groupe ne sont pas
-            // une preuve, la marche en pages si.
+            // 3 = `num_rows`. 4 = `sorting_columns` (liste).
+            (3, T_I64) => g.nb_lignes = t.i64_lu()?,
+            // 5 = `file_offset` (OBSOLETE), 6 = `total_compressed_size`, 7 =
+            // `ordinal` (un `i16`, PAS une taille) : `RowGroup` n'a pas de champ
+            // `total_uncompressed_size`. Le champ 6 doit retomber sur la somme des
+            // `ColumnMetaData.total_compressed_size` : c'est verifie dans la preuve
+            // de pavage, pas ici.
             (5, T_I64) => g.decalage_fichier = t.i64_lu()?,
             (6, T_I64) => g.total_compresse = t.i64_lu()?,
-            (7, T_I64) => g.total_non_compresse = t.i64_lu()?,
-            (3, T_I64) => g.nb_lignes = t.i64_lu()?,
+            (7, T_I16) => g.ordinal = Some(t.i32_lu()? as i16),
             _ => t.sauter(type_)?,
         }
     }
@@ -1185,6 +1329,11 @@ fn lire_meta_donnees(octets: &[u8]) -> Result<MetaDonnees, String> {
     let mut m = MetaDonnees {
         schema: Vec::new(),
         groupes: Vec::new(),
+        nb_lignes: 0,
+        cree_par: None,
+        nb_cles_valeurs: 0,
+        colonne_ordres: 0,
+        champs_vus: Vec::new(),
     };
     t.dernier_identifiant = 0;
     loop {
@@ -1193,6 +1342,7 @@ fn lire_meta_donnees(octets: &[u8]) -> Result<MetaDonnees, String> {
             ChampThrift::Arrete => break,
             ChampThrift::Suivant { type_, identifiant } => (type_, identifiant),
         };
+        m.champs_vus.push(id);
         match (id, type_) {
             (2, T_LISTE) => {
                 let (type_elem, n) = t.lire_liste()?;
@@ -1205,6 +1355,7 @@ fn lire_meta_donnees(octets: &[u8]) -> Result<MetaDonnees, String> {
                     m.schema.push(lire_element_schema(&mut t)?);
                 }
             }
+            (3, T_I64) => m.nb_lignes = t.i64_lu()?,
             (4, T_LISTE) => {
                 // `FileMetaData.row_groups` est le champ 4. Le champ 3 est `num_rows`
                 // (un i64), et le 5 est `key_value_metadata` : lire le 3 comme une
@@ -1217,6 +1368,37 @@ fn lire_meta_donnees(octets: &[u8]) -> Result<MetaDonnees, String> {
                 }
                 for _ in 0..n {
                     m.groupes.push(lire_groupe_lignes(&mut t)?);
+                }
+            }
+            (5, T_LISTE) => {
+                // `key_value_metadata` : listes de paires cle/valeur. Leur contenu
+                // n'entre pas dans la preuve ; le NOMBRE d'entrees, si.
+                let (type_elem, n) = t.lire_liste()?;
+                if type_elem != T_STRUCT {
+                    return Err(format!(
+                        "FileMetaData.key_value_metadata : attendu une liste de struct, lu type {type_elem}"
+                    ));
+                }
+                m.nb_cles_valeurs = n;
+                for _ in 0..n {
+                    t.sauter(type_elem)?;
+                }
+            }
+            (6, T_BINAIRE) => m.cree_par = Some(t.chaine()?),
+            (7, T_LISTE) => {
+                // `column_orders` : liste de struct `ColumnOrder`, une entree par
+                // FEUILLE du schema, chacun portant un struct `TypeDefinedOrder`
+                // vide, saute ici. Le comptage est la preuve : il doit retomber
+                // sur le nombre de feuilles du schema.
+                let (type_elem, n) = t.lire_liste()?;
+                if type_elem != T_STRUCT {
+                    return Err(format!(
+                        "FileMetaData.column_orders : attendu une liste de struct, lu type {type_elem}"
+                    ));
+                }
+                m.colonne_ordres = n;
+                for _ in 0..n {
+                    t.sauter(type_elem)?;
                 }
             }
             _ => t.sauter(type_)?,
@@ -1685,6 +1867,13 @@ struct EnTeteDonneesV1 {
     encodage: i32,
     encodage_definition: i32,
     encodage_repetition: i32,
+    /// `DataPageHeader.statistics` (champ 5 de la V1) : struct Statistics de la
+    /// page ; seules les valeurs structurales sont retenues (null_count).
+    champs_statistiques: Vec<i16>,
+    nb_nuls: Option<i64>,
+    /// Numeros de champs TRAVERSES par le `DataPageHeader` V1 : exactement
+    /// {1,2,3,4,5} sur les fixtures.
+    champs_vus: Vec<i16>,
 }
 
 #[derive(Debug, Clone)]
@@ -1714,6 +1903,10 @@ struct EnTetePage {
     dictionnaire: Option<EnTeteDictionnaire>,
     donnees_v2: Option<EnTeteDonneesV2>,
     longueur_en_tete: usize,
+    /// Numeros de champs TRAVERSES par le `PageHeader`, dans l'ordre du fichier :
+    /// {1,2,3,5} pour une page de donnees V1, {1,2,3,7} pour un dictionnaire, et
+    /// JAMAIS 4 (crc) ni 8 (donnees V2) ni 6 sur ces fixtures.
+    champs_vus: Vec<i16>,
 }
 
 fn lire_en_tete_page(octets: &[u8]) -> Result<EnTetePage, String> {
@@ -1727,6 +1920,7 @@ fn lire_en_tete_page(octets: &[u8]) -> Result<EnTetePage, String> {
         dictionnaire: None,
         donnees_v2: None,
         longueur_en_tete: 0,
+        champs_vus: Vec::new(),
     };
     t.dernier_identifiant = 0;
     loop {
@@ -1735,6 +1929,7 @@ fn lire_en_tete_page(octets: &[u8]) -> Result<EnTetePage, String> {
             ChampThrift::Arrete => break,
             ChampThrift::Suivant { type_, identifiant } => (type_, identifiant),
         };
+        h.champs_vus.push(id);
         match (id, type_) {
             (1, T_I32) => h.type_ = t.i32_lu()?,
             (2, T_I32) => h.taille_non_compresse = t.i32_lu()?,
@@ -1746,6 +1941,9 @@ fn lire_en_tete_page(octets: &[u8]) -> Result<EnTetePage, String> {
                     encodage: -1,
                     encodage_definition: -1,
                     encodage_repetition: -1,
+                    champs_statistiques: Vec::new(),
+                    nb_nuls: None,
+                    champs_vus: Vec::new(),
                 };
                 let sauve = t.dernier_identifiant;
                 t.dernier_identifiant = 0;
@@ -1753,13 +1951,41 @@ fn lire_en_tete_page(octets: &[u8]) -> Result<EnTetePage, String> {
                     let c = t.lire_champ()?;
                     match c {
                         ChampThrift::Arrete => break,
-                        ChampThrift::Suivant { type_, identifiant } => match (identifiant, type_) {
-                            (1, T_I32) => d.nb_valeurs = t.i32_lu()?,
-                            (2, T_I32) => d.encodage = t.i32_lu()?,
-                            (3, T_I32) => d.encodage_definition = t.i32_lu()?,
-                            (4, T_I32) => d.encodage_repetition = t.i32_lu()?,
-                            _ => t.sauter(type_)?,
-                        },
+                        ChampThrift::Suivant { type_, identifiant } => {
+                            if identifiant == 5 && type_ == T_STRUCT {
+                                // `statistics` de la page : seule la null_count est
+                                // retenue ; le motif de champs {3,5,6} est verifie
+                                // par la preuve de pavage.
+                                let sauve2 = t.dernier_identifiant;
+                                t.dernier_identifiant = 0;
+                                loop {
+                                    match t.lire_champ()? {
+                                        ChampThrift::Arrete => break,
+                                        ChampThrift::Suivant {
+                                            type_: type_stat,
+                                            identifiant: id_stat,
+                                        } => {
+                                            d.champs_statistiques.push(id_stat);
+                                            if id_stat == 3 && type_stat == T_I64 {
+                                                d.nb_nuls = Some(t.i64_lu()?);
+                                            } else {
+                                                t.sauter(type_stat)?;
+                                            }
+                                        }
+                                    }
+                                }
+                                t.dernier_identifiant = sauve2;
+                            } else {
+                                d.champs_vus.push(identifiant);
+                                match (identifiant, type_) {
+                                    (1, T_I32) => d.nb_valeurs = t.i32_lu()?,
+                                    (2, T_I32) => d.encodage = t.i32_lu()?,
+                                    (3, T_I32) => d.encodage_definition = t.i32_lu()?,
+                                    (4, T_I32) => d.encodage_repetition = t.i32_lu()?,
+                                    _ => t.sauter(type_)?,
+                                }
+                            }
+                        }
                     }
                 }
                 t.dernier_identifiant = sauve;
@@ -3229,5 +3455,1120 @@ mod tests {
         let e = lire_valeurs(&corps, &mut p, 1, ENC_RLE_DICTIONARY, &None, &colonne, "test")
             .expect_err("dictionnaire absent");
         assert!(e.contains("sans page de dictionnaire"), "{e}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// PREUVE DU CORPS : le pavage exact de [4, debut_du_pied)
+//
+// Le pied de page ne se contente pas de decrire les donnees : il dit OU elles
+// sont, octet par octet. Cette preuve prend cette affirmation au serieux. Elle
+// construit la liste de TOUTES les regions que le pied declare (pages, index de
+// defilement, index de colonne) et demontre qu'elles pavent le corps du fichier
+// sans trou ni recouvrement. Il reste des trous : ce sont les `ColumnMetaData`
+// que l'ecrivain ecrit EN LIGNE, juste apres les pages de chaque colonne. Pour
+// qu'un trou soit autre chose qu'un reste non explique, il faut qu'il se lise
+// comme un struct Thrift qui s'arrete EXACTEMENT a la region suivante, et que ce
+// struct decrive la colonne dont les pages viennent de finir.
+//
+// C'est la preuve la plus fragile de toutes, et donc la plus utile : un cadre de
+// page errone, un offset mal lu, un i32 pris pour un i64, et le pavage se
+// decale. La lecture, elle, peut continuer a rendre des valeurs justes pendant
+// que la structure, elle, est fausse.
+// ---------------------------------------------------------------------------
+
+mod preuve_corps {
+    use super::*;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    /// Les familles de regions que le pied de page declare. L'ordre dans le fichier
+    /// est contractuel : pour chaque colonne, ses pages puis la copie inline de sa
+    /// `ColumnMetaData` ; ensuite tous les `ColumnIndex` ; ensuite tous les
+    /// `OffsetIndex`. Deux regions de la meme famille ne se melangent pas.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Famille {
+        Pages,
+        IndexColonne,
+        IndexDefilement,
+    }
+
+    #[derive(Debug, Clone)]
+    struct Region {
+        debut: usize,
+        fin: usize,
+        famille: Famille,
+        nom: String,
+    }
+
+    fn nom_colonne(morceau: &Morceau) -> String {
+        match morceau.colonne.as_ref() {
+            Some(c) => c.chemin.join("."),
+            None => "?".to_string(),
+        }
+    }
+
+    /// Marche en pages SANS decoder : uniquement le framing. Renvoie les en-tetes
+    /// dans l'ordre, chacun avec sa position reconstituible.
+    fn marche_pages(octets: &[u8], morceau: &Morceau) -> Result<Vec<EnTetePage>, String> {
+        let meta = morceau
+            .colonne
+            .as_ref()
+            .ok_or_else(|| "ColumnChunk sans meta_data".to_string())?;
+        let debut = morceau.debut_region()? as usize;
+        let fin = debut + meta.total_compresse as usize;
+        if fin > octets.len() {
+            return Err(format!(
+                "region de colonne [{debut},{fin}) hors du fichier ({} octets)",
+                octets.len()
+            ));
+        }
+        let mut position = debut;
+        let mut entetes = Vec::new();
+        let mut compteur = 0usize;
+        while position < fin {
+            compteur += 1;
+            if compteur > 100_000 {
+                return Err(format!("plus de 100 000 pages : framing suspect a {position}"));
+            }
+            let entete = lire_en_tete_page(&octets[position..])?;
+            entetes.push(entete.clone());
+            let suite = position
+                + entetes[entetes.len() - 1].longueur_en_tete
+                + entetes[entetes.len() - 1].taille_compresse as usize;
+            if suite >= fin {
+                if suite != fin {
+                    return Err(format!(
+                        "la marche en pages s'arrete a {suite} alors que le pied de page annonce \
+                         la fin de colonne a {fin} (debut {debut} + total_compressed_size {})",
+                        meta.total_compresse
+                    ));
+                }
+                position = suite;
+            } else {
+                position = suite;
+            }
+        }
+        Ok(entetes)
+    }
+
+    /// Ce que le Thrift compact laisse voir d'une `ColumnMetaData` : les numeros de
+    /// champs traverses, et ou le struct s'arrete.
+    struct EmpreinteStruct {
+        champs: Vec<i16>,
+        fin: usize,
+    }
+
+    /// Lis un struct Thrift compact a `debut` de la tranche `octets`, et retourne
+    /// les numeros de champs qu'il declare. `longueur_attendue` sert de garde-fou :
+    /// un struct qui deborde la region qu'on lui prete n'est pas ce struct la.
+    fn empreinte_struct(
+        octets: &[u8],
+        debut: usize,
+        longueur_attendue: usize,
+        contexte: &str,
+    ) -> Result<EmpreinteStruct, String> {
+        if debut + longueur_attendue > octets.len() {
+            return Err(format!(
+                "{contexte} : [{debut},{}) hors du fichier ({} octets)",
+                debut + longueur_attendue,
+                octets.len()
+            ));
+        }
+        let mut t = ThriftCompact::nouveau(&octets[debut..debut + longueur_attendue]);
+        t.dernier_identifiant = 0;
+        let mut champs = Vec::new();
+        loop {
+            let champ = t.lire_champ().map_err(|e| format!("{contexte} : {e}"))?;
+            match champ {
+                ChampThrift::Arrete => break,
+                ChampThrift::Suivant { type_, identifiant } => {
+                    champs.push(identifiant);
+                    t.sauter(type_).map_err(|e| format!("{contexte} : {e}"))?;
+                }
+            }
+        }
+        Ok(EmpreinteStruct {
+            champs,
+            fin: debut + t.position,
+        })
+    }
+
+    /// Le pavage. Retourne (nombre de regions, nombre de trous comblés).
+    /// Le pavage du corps, en trois temps qui suivent l'ordre reel du fichier :
+    ///
+    /// 1. chaque colonne (dans l'ordre des groupes puis des colonnes) occupe une
+    ///    region de pages `[debut, debut + total_compressed_size)` suivie de la
+    ///    copie inline de sa `ColumnMetaData` : la copie doit reproduire OCTET A
+    ///    OCTET ce que le pied de page ecrit pour la meme colonne. Rien ne
+    ///    l'etablit sinon : ni un identifiant de champ miracle, ni une empreinte
+    ///    de valeurs, car une copie qui coincide sur les positions et les tailles
+    ///    pourrait encore etre la metadonnee d'une AUTRE colonne. La seule preuve
+    ///    est l'identite d'octets avec le `ColumnMetaData` du pied, pris comme
+    ///    tampon de reference.
+    /// 2. tous les `ColumnIndex` se succedent, chacun a l'offset declare par le
+    ///    pied, chacun de la longueur exacte que son Thrift occupe. Un Thrift qui
+    ///    s'arrete ailleurs que debut + longueur est un pied qui ment.
+    /// 3. tous les `OffsetIndex`, meme epreuve.
+    ///
+    /// Quand les trois temps se succedent sans trou ni recouvrement, tout octet du
+    /// corps appartient a une region declaree, et le corps finit sur le pied.
+    /// Retourne (nombre de regions, nombre de copies inline).
+    fn prouver_pavage(
+        octets: &[u8],
+        meta: &MetaDonnees,
+        debut_corps: usize,
+        fin_corps: usize,
+        étiquette: &str,
+    ) -> Result<(usize, usize), String> {
+        if debut_corps != 4 {
+            return Err(format!(
+                "{étiquette} : le corps doit commencer a 4, juste apres la signature PAR1, \
+                 pas a {debut_corps}"
+            ));
+        }
+        let mut curseur = debut_corps;
+        let mut regions = 0usize;
+        let mut copies = 0usize;
+        // Le pied de page comme tampon de reference : les copies en ligne doivent
+        // reproduire a l'octet pres ce que ce tampon ecrit.
+        let pied_debut = fin_corps;
+        let pied_fin = octets.len() - 8;
+        for groupe in &meta.groupes {
+            for morceau in &groupe.colonne {
+                let nom = nom_colonne(morceau);
+                let cm = morceau
+                    .colonne
+                    .as_ref()
+                    .ok_or_else(|| format!("{étiquette} `{nom}` : ColumnChunk sans ColumnMetaData"))?;
+                // -- 1. la region de pages, suivie de sa copie inline -----------
+                let debut = morceau
+                    .debut_region()
+                    .map_err(|e| format!("{étiquette} `{nom}` : {e}"))?
+                    as usize;
+                if debut != curseur {
+                    return Err(format!(
+                        "{étiquette} : `{nom}` declare ses pages a {debut} mais le pavage \
+                         s'arrete a {curseur} : trou ou recouvrement entre regions"
+                    ));
+                }
+                let fin = debut + cm.total_compresse as usize;
+                if fin > fin_corps {
+                    return Err(format!(
+                        "{étiquette} `{nom}` : region de pages [{debut},{fin}) qui deborde le \
+                         corps fini a {fin_corps}"
+                    ));
+                }
+                // La marge est PROUVEE ici, pas supposee : la marche en pages doit
+                // retomber exactement sur debut + total_compressed_size. C'est la
+                // seule facon de savoir que la region de pages fait la taille annoncee.
+                let entetes = marche_pages(&octets, morceau)
+                    .map_err(|e| format!("{étiquette} `{nom}` : marche en pages : {e}"))?;
+                if entetes.is_empty() {
+                    return Err(format!("{étiquette} `{nom}` : aucune page dans [{debut},{fin})"));
+                }
+                regions += 1;
+                // La copie : les memes octets que le ColumnMetaData du pied.
+                let (dc, fc) = morceau
+                    .empreinte_meta
+                    .ok_or_else(|| format!("{étiquette} `{nom}` : empreinte du ColumnMetaData absente"))?;
+                if dc >= fc || fc > pied_fin - pied_debut {
+                    return Err(format!(
+                        "{étiquette} `{nom}` : empreinte [{dc},{fc}) hors du pied [{pied_debut},{pied_fin})"
+                    ));
+                }
+                let longueur_copie = fc - dc;
+                let debut_copie = fin;
+                let fin_copie = debut_copie + longueur_copie;
+                if fin_copie > octets.len() {
+                    return Err(format!(
+                        "{étiquette} `{nom}` : copie [{debut_copie},{fin_copie}) hors du fichier \
+                         de {} octets",
+                        octets.len()
+                    ));
+                }
+                if octets[debut_copie..fin_copie] != octets[pied_debut + dc..pied_debut + fc] {
+                    return Err(format!(
+                        "{étiquette} `{nom}` : la copie inline [{debut_copie},{fin_copie}) ne \
+                         reproduit pas octet a octet le ColumnMetaData que le pied ecrit a \
+                         [{},{}] : le trou n'est pas la metadonnee de cette colonne",
+                        pied_debut + dc,
+                        pied_debut + fc
+                    ));
+                }
+                copies += 1;
+                curseur = fin_copie;
+            }
+        }
+        // -- 2. les ColumnIndex de toutes les colonnes, puis 3. les OffsetIndex --
+        for famille in [Famille::IndexColonne, Famille::IndexDefilement] {
+            for groupe in &meta.groupes {
+                for morceau in &groupe.colonne {
+                    let nom = nom_colonne(morceau);
+                    let (decalage, longueur) = match famille {
+                        Famille::IndexColonne => (
+                            morceau.decalage_index_colonne,
+                            morceau.longueur_index_colonne,
+                        ),
+                        Famille::IndexDefilement => (
+                            morceau.decalage_index_defilement,
+                            morceau.longueur_index_defilement,
+                        ),
+                        Famille::Pages => unreachable!(),
+                    };
+                    let (off, lon) = match (decalage, longueur) {
+                        (Some(o), Some(l)) => (o as usize, l as usize),
+                        _ => {
+                            return Err(format!(
+                                "{étiquette} `{nom}` : {famille:?} declare un offset sans \
+                                 longueur, ou l'inverse"
+                            ));
+                        }
+                    };
+                    if off != curseur {
+                        return Err(format!(
+                            "{étiquette} `{nom}` : {famille:?} declare un decalage {off} alors \
+                             que le corps est deja occupe jusqu'a {curseur} : les index ne \
+                             succedent pas exactement aux pages et a leurs copies"
+                        ));
+                    }
+                    let empreinte = empreinte_struct(
+                        octets,
+                        off,
+                        lon,
+                        &format!("{étiquette} `{nom}` : {famille:?}"),
+                    )?;
+                    if empreinte.fin != off + lon {
+                        return Err(format!(
+                            "{étiquette} `{nom}` : {famille:?} annonce {lon} octets mais son \
+                             Thrift s'arrete a {} (decalage {off})",
+                            empreinte.fin
+                        ));
+                    }
+                    regions += 1;
+                    curseur = off + lon;
+                }
+            }
+        }
+        if curseur != fin_corps {
+            return Err(format!(
+                "{étiquette} : le pavage s'arrete a {curseur} alors que le corps finit a \
+                 {fin_corps} : {regions} regions, {copies} copies inline"
+            ));
+        }
+        Ok((regions, copies))
+    }
+
+    fn fichier(nom: &str) -> Option<PathBuf> {
+        let chemin = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/{nom}"));
+        chemin.exists().then_some(chemin)
+    }
+
+    fn fixtures_capture() -> Vec<PathBuf> {
+        let dossier = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/readme_gt_sources/scanresult20261214_162641");
+        let Ok(entrees) = fs::read_dir(&dossier) else {
+            return Vec::new();
+        };
+        let mut noms: Vec<PathBuf> = entrees
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().map(|x| x == "parquet").unwrap_or(false))
+            .collect();
+        noms.sort();
+        noms
+    }
+
+    /// Les fixtures `parquet` declarées par le manifeste. Le manifeste est la SOURCE
+    /// d'autorité du contrat : c'est lui qui dit quels fichiers comptent, pas une
+    /// liste codée en dur dans le test. Sans ce rattachement, le test prouve des
+    /// fichiers que le contrat ne reclame pas.
+    fn fixtures_du_manifeste() -> Vec<(String, PathBuf, String)> {
+        let chemin = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/preuve_manifest.tsv");
+        let Ok(contenu) = fs::read_to_string(&chemin) else {
+            return Vec::new();
+        };
+        let mut sortie = Vec::new();
+        for ligne in contenu.lines() {
+            if ligne.starts_with('#') {
+                continue;
+            }
+            let champs: Vec<&str> = ligne.split('\t').collect();
+            if champs.len() < 10 || champs[0] != "fixture" || champs[3] != "parquet" {
+                continue;
+            }
+            let (cle, racine, sha) = (champs[1].to_string(), champs[2].to_string(), champs[5].to_string());
+            // Le manifeste est ecrit depuis la racine du depot, pas depuis
+            // rust-version/ : `rust-version/tests/...` est relatif au depot.
+            let racine_depot = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
+            let absolut = if racine.starts_with("rust-version/") {
+                racine_depot.join(&racine)
+            } else {
+                Path::new(env!("CARGO_MANIFEST_DIR")).join(&racine)
+            };
+            if absolut.exists() {
+                sortie.push((cle, absolut, sha));
+            }
+        }
+        sortie
+    }
+
+    #[test]
+    fn corps_pave_sans_trou_ni_recouvrement() {
+        let fixtures = fixtures_capture();
+        if fixtures.is_empty() {
+            eprintln!("fixtures de capture absentes : pavage non confronte");
+            return;
+        }
+        let mut total_regions = 0usize;
+        let mut total_trous = 0usize;
+        for chemin in &fixtures {
+            let octets = fs::read(chemin).expect("lecture");
+            let (meta, debut_pied) = lire_pied(&octets).expect("pied");
+            let étiquette = chemin.file_name().unwrap().to_string_lossy().to_string();
+            let (régions, trous) = prouver_pavage(&octets, &meta, 4, debut_pied, &étiquette)
+                .unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(
+                régions,
+                3 * meta.groupes.iter().map(|g| g.colonne.len()).sum::<usize>(),
+                "{étiquette} : le pied declare 3 regions par colonne (pages + index de \
+                 defilement + index de colonne)"
+            );
+            total_regions += régions;
+            total_trous += trous;
+        }
+        assert_eq!(
+            total_trous,
+            total_regions / 3,
+            "une copie inline par colonne exactement : {total_trous} copies pour \
+             {} colonnes",
+            total_regions / 3
+        );
+        eprintln!(
+            "pavage : {} fixtures, {total_regions} regions, {total_trous} copies inline, 0 trou \
+             non explique, 0 recouvrement",
+            fixtures.len()
+        );
+    }
+
+    #[test]
+    fn total_comprime_du_groupe_est_la_somme_des_colonnes() {
+        let fixtures = fixtures_capture();
+        if fixtures.is_empty() {
+            eprintln!("fixtures de capture absentes");
+            return;
+        }
+        let mut groupes = 0usize;
+        for chemin in &fixtures {
+            let octets = fs::read(chemin).expect("lecture");
+            let (meta, _) = lire_pied(&octets).expect("pied");
+            let étiquette = chemin.file_name().unwrap().to_string_lossy().to_string();
+            for (gi, groupe) in meta.groupes.iter().enumerate() {
+                groupes += 1;
+                let somme: i64 = groupe
+                    .colonne
+                    .iter()
+                    .map(|m| m.colonne.as_ref().expect("colonne").total_compresse)
+                    .sum();
+                assert_eq!(
+                    groupe.total_compresse, somme,
+                    "{étiquette} groupe {gi} : RowGroup.total_compressed_size = {} mais la somme \
+                     des ColumnMetaData.total_compressed_size = {somme}",
+                    groupe.total_compresse
+                );
+                // total_byte_size (champ 2) doit retomber sur la somme des tailles
+                // NON compressees annoncees par les colonnes.
+                let somme_unc: i64 = groupe
+                    .colonne
+                    .iter()
+                    .map(|m| m.colonne.as_ref().expect("colonne").total_non_compresse)
+                    .sum();
+                assert_eq!(
+                    groupe.taille_totale, somme_unc,
+                    "{étiquette} groupe {gi} : RowGroup.total_byte_size = {} mais la somme des \
+                     ColumnMetaData.total_uncompressed_size = {somme_unc}",
+                    groupe.taille_totale
+                );
+                assert_eq!(
+                    groupe.ordinal,
+                    Some(gi as i16),
+                    "{étiquette} : RowGroup.ordinal = {:?} pour un groupe de rang {gi}",
+                    groupe.ordinal
+                );
+            }
+        }
+        eprintln!("total_compressed_size verifie sur {groupes} groupes");
+    }
+
+    #[test]
+    fn index_de_defilement_recopie_la_marche_en_pages() {
+        // L'OffsetIndex est la table que le pied de page ecrit POUR LE LECTEUR : il
+        // dit ou est chaque page. Si cette table ne retombe pas sur la marche en
+        // pages, l'une des deux est fausse. C'est le recoupement le plus fort du
+        // format : deux ecritures independantes du meme fait.
+        //
+        // Le piege : `PageLocation.compressed_page_size` est la taille de la page
+        // ENTIERE, en-tete Thrift compris. La lire comme le seul corps compressé
+        // fait diverger chaque entree de la taille de l'en-tete, soit ~25 octets,
+        // et l'entree suivante ne coincide plus.
+        let fixtures = fixtures_capture();
+        if fixtures.is_empty() {
+            eprintln!("fixtures de capture absentes");
+            return;
+        }
+        let mut entrees = 0usize;
+        let mut colonnes = 0usize;
+        for chemin in &fixtures {
+            let octets = fs::read(chemin).expect("lecture");
+            let (meta, _) = lire_pied(&octets).expect("pied");
+            let étiquette = chemin.file_name().unwrap().to_string_lossy().to_string();
+            for (gi, groupe) in meta.groupes.iter().enumerate() {
+                for (_, morceau) in groupe.colonne.iter().enumerate() {
+                    let nom = nom_colonne(morceau);
+                    let (off, lon) = match (
+                        morceau.decalage_index_defilement,
+                        morceau.longueur_index_defilement,
+                    ) {
+                        (Some(o), Some(l)) => (o as usize, l as usize),
+                        _ => panic!(
+                            "{étiquette} groupe {gi} colonne `{nom}` : pas d'OffsetIndex. Le pied \
+                             de page doit en ecrire un, sinon la longueur de l'index ne peut pas \
+                             etre prouvee par le pavage"
+                        ),
+                    };
+                    colonnes += 1;
+                    // Les pages de DONNEES seulement. Un dictionnaire n'est pas une
+                    // page de lignes : il n'a pas de first_row_index.
+                    let pages: Vec<EnTetePage> = marche_pages(&octets, morceau)
+                        .unwrap_or_else(|e| panic!("{étiquette} `{nom}` : {e}"))
+                        .into_iter()
+                        .filter(|h| h.type_ == PAGE_DONNEES_V1 || h.type_ == PAGE_DONNEES_V2)
+                        .collect();
+                    // Reconstitue les offsets de page.
+                    let cm = morceau.colonne.as_ref().expect("colonne");
+                    let mut position = morceau.debut_region().expect("debut") as usize;
+                    let mut offsets = Vec::new();
+                    for h in marche_pages(&octets, morceau).expect("marche") {
+                        if h.type_ == PAGE_DONNEES_V1 || h.type_ == PAGE_DONNEES_V2 {
+                            offsets.push((position, h.longueur_en_tete, h.taille_compresse));
+                        }
+                        position += h.longueur_en_tete + h.taille_compresse as usize;
+                    }
+                    let index = empreinte_struct(
+                        &octets,
+                        off,
+                        lon,
+                        &format!("{étiquette} OffsetIndex de `{nom}`"),
+                    )
+                    .unwrap_or_else(|e| panic!("{e}"));
+                    assert_eq!(
+                        index.fin,
+                        off + lon,
+                        "{étiquette} `{nom}` : OffsetIndex annonce {lon} octets mais son Thrift \
+                         s'arrete a {} (debut {off})",
+                        index.fin
+                    );
+                    assert_eq!(
+                        index.champs,
+                        vec![1],
+                        "{étiquette} `{nom}` : OffsetIndex attendu avec un seul champ \
+                         (page_locations), lus {:?}",
+                        index.champs
+                    );
+                    // Decodage des PageLocation.
+                    let mut t = ThriftCompact::nouveau(&octets[off..off + lon]);
+                    let mut locations = Vec::new();
+                    let champ = t.lire_champ().expect("champ 1");
+                    match champ {
+                        ChampThrift::Suivant { type_: T_LISTE, identifiant: 1 } => {
+                            let (elem, n) = t.lire_liste().expect("liste");
+                            assert_eq!(elem, T_STRUCT, "page_locations : liste de struct");
+                            for _ in 0..n {
+                                let sauvegarde = t.dernier_identifiant;
+                                t.dernier_identifiant = 0;
+                                let mut loc: [Option<i64>; 3] = [None, None, None];
+                                let mut types_vus = Vec::new();
+                                loop {
+                                    let c = t.lire_champ().expect("champ PageLocation");
+                                    match c {
+                                        ChampThrift::Arrete => break,
+                                        ChampThrift::Suivant { type_, identifiant } => {
+                                            types_vus.push((identifiant, type_));
+                                            match (identifiant, type_) {
+                                                (1, T_I64) => loc[0] = Some(t.i64_lu().expect("offset")),
+                                                (2, T_I32) => loc[1] = Some(t.i32_lu().expect("taille") as i64),
+                                                (3, T_I64) => loc[2] = Some(t.i64_lu().expect("premiere ligne")),
+                                                _ => t.sauter(type_).expect("saut"),
+                                            }
+                                        }
+                                    }
+                                }
+                                t.dernier_identifiant = sauvegarde;
+                                for (k, attendu) in [(1usize, T_I64), (2, T_I32), (3, T_I64)] {
+                                    assert!(
+                                        types_vus.contains(&(k as i16, attendu)),
+                                        "{étiquette} `{nom}` : PageLocation sans son champ {k} \
+                                         (type {attendu}) : lus {types_vus:?}"
+                                    );
+                                }
+                                locations.push((
+                                    loc[0].expect("offset"),
+                                    loc[1].expect("compressed_page_size"),
+                                    loc[2].expect("first_row_index"),
+                                ));
+                            }
+                            // Le premier `00` ferme la PageLocation, le second
+                            // l'OffsetIndex lui-meme : le pavage consomme les deux,
+                            // sinon il sous-compte d'un octet par index.
+                            assert_eq!(
+                                t.lire_champ().expect("arret de l'OffsetIndex"),
+                                ChampThrift::Arrete,
+                                "{étiquette} `{nom}` : pas d'arret propre de l'OffsetIndex"
+                            );
+                        }
+                        autre => panic!(
+                            "{étiquette} `{nom}` : OffsetIndex attendu champ 1 en liste, lu {autre:?}"
+                        ),
+                    }
+                    assert_eq!(
+                        t.position,
+                        lon,
+                        "{étiquette} `{nom}` : OffsetIndex consomme {} octets sur {lon}",
+                        t.position
+                    );
+                    assert_eq!(
+                        locations.len(),
+                        pages.len(),
+                        "{étiquette} `{nom}` : {} entrees d'OffsetIndex pour {} pages de donnees \
+                         (un dictionnaire n'est pas une page de lignes)",
+                        locations.len(),
+                        pages.len()
+                    );
+                    let _ = cm;
+                    for (k, (offset, taille, premiere)) in locations.iter().enumerate() {
+                        entrees += 1;
+                        let (reel, longueur_en_tete, corps) = offsets[k];
+                        assert_eq!(
+                            *offset, reel as i64,
+                            "{étiquette} `{nom}` page {k} : OffsetIndex.offset = {offset} mais la \
+                             marche en pages la pose a {reel}"
+                        );
+                        assert_eq!(
+                            *taille,
+                            (longueur_en_tete + corps as usize) as i64,
+                            "{étiquette} `{nom}` page {k} : OffsetIndex.compressed_page_size = \
+                             {taille} alors que la page entiere fait {longueur_en_tete} octets \
+                             d'en-tete + {corps} de corps = {} : la taille d'une page inclut \
+                             son en-tete Thrift",
+                            longueur_en_tete + corps as usize
+                        );
+                        assert_eq!(
+                            *premiere, 0,
+                            "{étiquette} `{nom}` page {k} : first_row_index = {premiere} ; avec \
+                             une seule page de donnees la premiere ligne est la 0"
+                        );
+                    }
+                }
+            }
+        }
+        eprintln!("OffsetIndex : {colonnes} colonnes, {entrees} entrees recoupees avec la marche");
+    }
+
+    #[test]
+    fn index_de_colonne_a_une_entree_par_page() {
+        // ColumnIndex porte une liste par page. Sa longueur est LA preuve que le
+        // nombre de pages que la marche trouve est le nombre de pages que l'ecrivain
+        // a vu. Les statistiques, elles, ne sont pas verifiees : leur valeur depend
+        // de l'ordre de tri et n'est pas un fait structurel.
+        let fixtures = fixtures_capture();
+        if fixtures.is_empty() {
+            eprintln!("fixtures de capture absentes");
+            return;
+        }
+        let mut colonnes = 0usize;
+        for chemin in &fixtures {
+            let octets = fs::read(chemin).expect("lecture");
+            let (meta, _) = lire_pied(&octets).expect("pied");
+            let étiquette = chemin.file_name().unwrap().to_string_lossy().to_string();
+            for (gi, groupe) in meta.groupes.iter().enumerate() {
+                for (_, morceau) in groupe.colonne.iter().enumerate() {
+                    let nom = nom_colonne(morceau);
+                    let (off, lon) = match (
+                        morceau.decalage_index_colonne,
+                        morceau.longueur_index_colonne,
+                    ) {
+                        (Some(o), Some(l)) => (o as usize, l as usize),
+                        _ => panic!(
+                            "{étiquette} groupe {gi} colonne `{nom}` : pas de ColumnIndex"
+                        ),
+                    };
+                    colonnes += 1;
+                    let pages = marche_pages(&octets, morceau)
+                        .expect("marche")
+                        .into_iter()
+                        .filter(|h| h.type_ == PAGE_DONNEES_V1 || h.type_ == PAGE_DONNEES_V2)
+                        .count();
+                    let index = empreinte_struct(
+                        &octets,
+                        off,
+                        lon,
+                        &format!("{étiquette} ColumnIndex de `{nom}`"),
+                    )
+                    .unwrap_or_else(|e| panic!("{e}"));
+                    assert_eq!(
+                        index.fin,
+                        off + lon,
+                        "{étiquette} `{nom}` : ColumnIndex annonce {lon} octets mais son Thrift \
+                         s'arrete a {}",
+                        index.fin
+                    );
+                    assert_eq!(
+                        index.champs,
+                        vec![1, 2, 3, 4, 5],
+                        "{étiquette} `{nom}` : ColumnIndex attendu avec les champs requis \
+                         (1..4) plus null_counts (5), lus {:?}",
+                        index.champs
+                    );
+                    // longueurs des listes
+                    let mut t = ThriftCompact::nouveau(&octets[off..off + lon]);
+                    let mut longueurs = Vec::new();
+                    loop {
+                        let c = t.lire_champ().expect("champ ColumnIndex");
+                        match c {
+                            ChampThrift::Arrete => break,
+                            ChampThrift::Suivant { type_, identifiant } => {
+                                if type_ == T_LISTE {
+                                    let (elem, n) = t.lire_liste().expect("liste");
+                                    longueurs.push((identifiant, elem, n));
+                                    for _ in 0..n {
+                                        t.sauter(elem).expect("element");
+                                    }
+                                } else {
+                                    t.sauter(type_).expect("saut");
+                                }
+                            }
+                        }
+                    }
+                    assert_eq!(
+                        t.position,
+                        lon,
+                        "{étiquette} `{nom}` : ColumnIndex consomme {} octets sur {lon}",
+                        t.position
+                    );
+                    for (id, elem, n) in &longueurs {
+                        match id {
+                            // bool, binary, i64 : les listes par page.
+                            1 | 2 | 3 | 5 => assert_eq!(
+                                *n, pages,
+                                "{étiquette} `{nom}` : ColumnIndex champ {id} a {n} entrees pour \
+                                 {pages} pages de donnees : les listes de ColumnIndex ont UNE \
+                                 entree PAR PAGE"
+                            ),
+                            _ => {}
+                        }
+                        let attendu = match id {
+                            1 => T_BOOL_TRUE,
+                            2 | 3 => T_BINAIRE,
+                            5 => T_I64,
+                            _ => continue,
+                        };
+                        assert_eq!(
+                            *elem, attendu,
+                            "{étiquette} `{nom}` : ColumnIndex champ {id} : type d'element {elem}, \
+                             attendu {attendu}"
+                        );
+                    }
+                }
+            }
+        }
+        eprintln!("ColumnIndex : {colonnes} colonnes, longueurs recoupees avec la marche");
+    }
+
+    #[test]
+    fn encodings_du_pied_recoupent_les_en_tetes_de_page() {
+        // `ColumnMetaData.encodings` annonce la liste des encodages UTILISES par la
+        // colonne, dictionnaire compris. Cette liste est un DECLARATION, pas une
+        // preuve : ce qui compte, c'est l'encodage ecrit dans chaque en-tete de page.
+        // Le recoupement va dans un sens seulement : les encodages reels doivent etre
+        // declares. L'inverse n'est pas vrai — les ecrivains annoncent des encodages
+        // qu'ils n'emploient pas (les fixtures Polars declarent `RLE` pour les
+        // niveaux, que l'ecrivain ecrit en `BIT_PACKED` sur 4 octets bruts).
+        let fixtures = fixtures_capture();
+        if fixtures.is_empty() {
+            eprintln!("fixtures de capture absentes");
+            return;
+        }
+        let mut colonnes = 0usize;
+        for chemin in &fixtures {
+            let octets = fs::read(chemin).expect("lecture");
+            let (meta, _) = lire_pied(&octets).expect("pied");
+            let étiquette = chemin.file_name().unwrap().to_string_lossy().to_string();
+            for groupe in &meta.groupes {
+                for morceau in &groupe.colonne {
+                    let nom = nom_colonne(morceau);
+                    let cm = morceau.colonne.as_ref().expect("colonne");
+                    colonnes += 1;
+                    assert!(
+                        !cm.encodages.is_empty(),
+                        "{étiquette} `{nom}` : ColumnMetaData.encodings vide"
+                    );
+                    let mut reels = cm.encodages.clone();
+                    reels.clear();
+                    for h in marche_pages(&octets, morceau).expect("marche") {
+                        let enc = match h.type_ {
+                            PAGE_DONNEES_V1 => h.donnees_v1.as_ref().expect("V1").encodage,
+                            PAGE_DONNEES_V2 => h.donnees_v2.as_ref().expect("V2").encodage,
+                            PAGE_DICTIONNAIRE => h.dictionnaire.as_ref().expect("dict").encodage,
+                            t => panic!("{étiquette} `{nom}` : type de page inattendu {t}"),
+                        };
+                        assert!(
+                            cm.encodages.contains(&enc),
+                            "{étiquette} `{nom}` : page en encodage {enc}, absent de \
+                             ColumnMetaData.encodings {:?}",
+                            cm.encodages
+                        );
+                        if !reels.contains(&enc) {
+                            reels.push(enc);
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!("encodings recoupes sur {colonnes} colonnes");
+    }
+
+    #[test]
+    fn pavage_sur_toutes_les_fixtures_parquet_du_manifeste() {
+        // Le contrat, pas une liste locale : le manifeste dit quels fichiers comptent
+        // et donne leur SHA-256. Le pavage est verifie sur chacun, et l'empreinte du
+        // fichier doit retomber sur celle du manifeste, sinon le fichier qui prouve
+        // n'est pas le fichier qui a ete contracte.
+        let fixtures = fixtures_du_manifeste();
+        if fixtures.is_empty() {
+            panic!(
+                "preuve_manifest.tsv introuvable ou sans fixture `parquet` : la preuve de pavage \
+                 n'a plus de contrat. Le manifeste est la source d'autorite des fichiers."
+            );
+        }
+        let mut regions = 0usize;
+        let mut trous = 0usize;
+        let mut vus = 0usize;
+        let mut fin_corps = 0usize;
+        let mut tailles = 0usize;
+        for (cle, chemin, sha_attendue) in &fixtures {
+            let octets = fs::read(chemin).expect("lecture");
+            tailles += octets.len();
+            assert_eq!(
+                &hexa(&sha256_octets(&octets)),
+                sha_attendue,
+                "{cle} : le fichier lu ne correspond pas au SHA-256 du manifeste"
+            );
+            let (meta, debut_pied) = lire_pied(&octets).expect("pied");
+            let (r, t) = prouver_pavage(&octets, &meta, 4, debut_pied, cle)
+                .unwrap_or_else(|e| panic!("{e}"));
+            regions += r;
+            trous += t;
+            vus += 1;
+            fin_corps += debut_pied;
+        }
+        // Verrou d'agregat : 73 fixtures, et la somme de leurs tailles de fichiers
+        // est une constante contractuelle. 5 024 858 = 4 901 103 (corps pave sans
+        // la magie de tete) + 122 879 (pieds sans longueur ni magie de queue)
+        // + 73 × 12 (magies de tete et de queue, longueur de pied). Si une
+        // reecriture regenere les fixtures avec des dictionnaires plus gros, ce
+        // verrou rougit : c'est la meme porte que le SHA-256 du manifeste, mais
+        // sur l'empreinte de TAILLE du corpus.
+        assert_eq!(
+            (vus, tailles),
+            (73, 5_024_858),
+            "le corpus du manifeste doit peser exactement 5 024 858 octets sur 73 fixtures"
+        );
+        eprintln!(
+            "pavage sur {vus} fixtures du manifeste : {regions} regions, {trous} copies inline, \
+             {fin_corps} octets de corps (total des fins de pavage), {tailles} octets de fichiers au total"
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // Demolitions : le pavage doit ROUGIR quand il n'est plus un pavage.
+    // Chacune des trois est une erreur que la LECTURE avale sans broncher.
+    // -----------------------------------------------------------------------
+
+    fn fixture_unique() -> (String, Vec<u8>) {
+        let chemin = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/readme_gt_sources/scanresult20261214_162641/detections_connect.parquet");
+        (
+            chemin.file_name().unwrap().to_string_lossy().to_string(),
+            fs::read(&chemin).expect("fixture de capture"),
+        )
+    }
+
+    #[test]
+    fn pavage_refuse_une_longueur_d_index_incorrecte() {
+        // Pigeonnage : `ColumnChunk.offset_index_length` (champ 5) est un `i32`
+        // Thrift. Le lire a la place du champ 7, ou le negliger, ne rue pas : le
+        // motif ne correspond juste pas, et le pavage se referme sur un trou mal
+        // taille. Ici on corrompt la longueur : le Thrift de l'index ne doit plus
+        // s'arreter a debut + longueur. Injection dans le PIED, pas dans l'index :
+        // le lecteur voit un index plus long que ce qu'il est.
+        let (étiquette, mut octets) = fixture_unique();
+        let (meta, debut_pied) = lire_pied(&octets).expect("pied");
+        let morceau = &meta.groupes[0].colonne[1];
+        let (avant, apres) = morceau
+            .position_longueur_defilement
+            .expect("position du varint de longueur dans le pied");
+        assert!(avant < apres, "span de longueur vide");
+        // Le varint zigzag de la longueur : plus petit que le prochain champ, le
+        // grossir d'1 octet de payload decale la valeur sans changer la suite du
+        // pied, qui reste lisible.
+        octets[debut_pied + avant] = octets[debut_pied + avant].wrapping_add(2);
+        let (meta_abime, debut_abime) = lire_pied(&octets).expect("pied toujours lisible");
+        let erreur = prouver_pavage(&octets, &meta_abime, 4, debut_abime, &étiquette)
+            .expect_err("une longueur d'index faussee doit rougir");
+        assert!(
+            erreur.contains("s'arrete a") || erreur.contains("ne succedent pas"),
+            "{erreur}"
+        );
+    }
+
+    #[test]
+    fn pavage_refuse_un_trou_non_thrift() {
+        // Un trou qui ne se lit pas comme un struct Thrift de la bonne longueur doit
+        // etre refuse. Injection : inserer un octet au milieu d'une copie inline ;
+        // la copie ne reproduit plus octet a octet le `ColumnMetaData` du pied.
+        let (étiquette, octets_bruts) = fixture_unique();
+        let (meta, _debut_pied) = lire_pied(&octets_bruts).expect("pied");
+        let morceau = &meta.groupes[0].colonne[0];
+        let cm = morceau.colonne.as_ref().expect("colonne");
+        let debut = morceau.debut_region().expect("debut") as usize;
+        let trou = debut + cm.total_compresse as usize; // debut de la copie inline
+        let mut octets = octets_bruts.clone();
+        octets.insert(trou + 3, 0x2b);
+        let (meta_decale, debut_decale) = lire_pied(&octets).expect("pied decale");
+        let erreur = prouver_pavage(&octets, &meta_decale, 4, debut_decale, &étiquette)
+            .expect_err("un trou non Thrift doit rougir");
+        assert!(
+            erreur.contains("octet a octet"),
+            "{erreur}"
+        );
+    }
+
+    #[test]
+    fn pavage_refuse_une_entree_d_index_de_defilement_faust() {
+        // Derniere demolition : l'OffsetIndex doit Recopier la marche, pas seulement
+        // exister. On remplace l'offset d'une entree par une valeur plausible (le
+        // debut de la page de dictionnaire) : la structure Thrift reste parfaite,
+        // le pavage aussi, et seul le recoupement avec la marche rougit.
+        let (étiquette, octets_bruts) = fixture_unique();
+        let (meta, _) = lire_pied(&octets_bruts).expect("pied");
+        let morceau = &meta.groupes[0].colonne[0];
+        let (off, lon) = (
+            morceau.decalage_index_defilement.expect("offset") as usize,
+            morceau.longueur_index_defilement.expect("longueur") as usize,
+        );
+        let cm = morceau.colonne.as_ref().expect("colonne");
+        let dico = cm
+            .decalage_dictionnaire
+            .expect("page de dictionnaire") as usize;
+        // Rejouer l'encodage de l'OffsetIndex avec l'offset remplace : plus sur de
+        // que chercher l'octet a la main. On relit, on reecrit.
+        let octets = reencoder_offset_index(&octets_bruts, off, lon, dico as i64);
+        let (meta2, _debut2) = lire_pied(&octets).expect("pied");
+        let erreur = index_defilement_attend(&octets, &meta2, &étiquette)
+            .expect_err("un OffsetIndex qui ne correspond pas a la marche doit rougir");
+        assert!(
+            erreur.contains("OffsetIndex.offset"),
+            "{erreur}"
+        );
+    }
+
+    /// Reecrit un OffsetIndex en remplacant l'offset de sa premiere entree.
+    fn reencoder_offset_index(
+        octets: &[u8],
+        debut: usize,
+        longueur: usize,
+        nouvel_offset: i64,
+    ) -> Vec<u8> {
+        // Reconstruction du Thrift compact d'un OffsetIndex a une seule entree,
+        // avec l'encodage EXACT de l'ecrivain : en-tete de liste (0x19 = 1 champ
+        // liste), 1 struct, trois champs delta-1 (i64, i32, i64), le stop de la
+        // PageLocation puis le stop de l'OffsetIndex lui-meme, le tout de la
+        // longueur EXACTEMENT annoncee par le pied.
+        let mut t = ThriftCompact::nouveau(&octets[debut..debut + longueur]);
+        let (taille0, ligne0, longueur_varint_offset) = {
+            let c = t.lire_champ().expect("champ liste");
+            assert!(matches!(c, ChampThrift::Suivant { type_: T_LISTE, identifiant: 1 }));
+            let (elem, n) = t.lire_liste().expect("liste");
+            assert_eq!((elem, n), (T_STRUCT, 1), "fixture a une seule page de donnees");
+            t.dernier_identifiant = 0;
+            let mut v = [0i64; 3];
+            let mut lon_varint = 0usize;
+            loop {
+                match t.lire_champ().expect("PageLocation") {
+                    ChampThrift::Arrete => break,
+                    ChampThrift::Suivant { type_, identifiant } => match (identifiant, type_) {
+                        (1, T_I64) => {
+                            let avant = t.position;
+                            v[0] = t.i64_lu().expect("offset");
+                            lon_varint = t.position - avant;
+                        }
+                        (2, T_I32) => v[1] = t.i32_lu().expect("taille") as i64,
+                        (3, T_I64) => v[2] = t.i64_lu().expect("ligne"),
+                        _ => t.sauter(type_).expect("saut"),
+                    },
+                }
+            }
+            (v[1], v[2], lon_varint)
+        };
+        // varint zigzag compact, comme l'ecrivain l'ecrit.
+        fn varint_zigzag(v: i64) -> Vec<u8> {
+            let mut u = ((v << 1) ^ (v >> 63)) as u64;
+            let mut octets = Vec::new();
+            loop {
+                let bas = (u & 0x7F) as u8;
+                u >>= 7;
+                if u == 0 {
+                    octets.push(bas);
+                    break;
+                }
+                octets.push(bas | 0x80);
+            }
+            octets
+        }
+        // Le varint du NOUVEL offset est re-encode sur le MÊME nombre d'octets que
+        // l'original (forme longue, acceptee par le protocole) : la reecriture doit
+        // faire exactement la longueur annoncee, sans quoi le pavage rougirait pour
+        // la mauvaise raison.
+        fn varint_zigzag_taille(v: i64, octets: usize) -> Vec<u8> {
+            let u = ((v << 1) ^ (v >> 63)) as u64;
+            let mut sortie = Vec::with_capacity(octets);
+            for i in 0..octets {
+                let bas = ((u >> (7 * i)) & 0x7F) as u8;
+                if i + 1 < octets {
+                    sortie.push(bas | 0x80);
+                } else {
+                    sortie.push(bas);
+                }
+            }
+            sortie
+        }
+        let mut bits = Vec::new();
+        bits.push(0x19); // champ 1, liste
+        bits.push(0x1c); // 1 element, type struct
+        bits.push(0x16); // champ 1, i64
+        bits.extend(varint_zigzag_taille(nouvel_offset, longueur_varint_offset));
+        bits.push(0x15); // champ 2, i32
+        bits.extend(varint_zigzag(taille0));
+        bits.push(0x16); // champ 3, i64
+        bits.extend(varint_zigzag(ligne0));
+        bits.push(0x00); // stop de la PageLocation
+        bits.push(0x00); // stop de l'OffsetIndex
+        assert_eq!(
+            bits.len(),
+            longueur,
+            "la reecriture doit faire exactement la longueur annoncee pour que le pavage tienne"
+        );
+        let mut sortie = octets.to_vec();
+        sortie[debut..debut + longueur].copy_from_slice(&bits);
+        sortie
+    }
+
+    /// L'attaque du recoupement OffsetIndex/marche, factorisee pour pouvoir etre
+    /// rejouee sur un fichier injecte.
+    fn index_defilement_attend(
+        octets: &[u8],
+        meta: &MetaDonnees,
+        étiquette: &str,
+    ) -> Result<(), String> {
+        for (gi, groupe) in meta.groupes.iter().enumerate() {
+            for (ci, morceau) in groupe.colonne.iter().enumerate() {
+                let _ = (gi, ci);
+                let nom = nom_colonne(morceau);
+                let (off, lon) = match (
+                    morceau.decalage_index_defilement,
+                    morceau.longueur_index_defilement,
+                ) {
+                    (Some(o), Some(l)) => (o as usize, l as usize),
+                    (None, None) => continue,
+                    _ => {
+                        return Err(format!(
+                            "{étiquette} `{nom}` : OffsetIndex sans longueur : ColumnChunk a un \
+                             offset sans longueur, ou l'inverse"
+                        ))
+                    }
+                };
+                let index = empreinte_struct(octets, off, lon, &format!("{étiquette} `{nom}`"))?;
+                if index.fin != off + lon {
+                    return Err(format!(
+                        "{étiquette} `{nom}` : OffsetIndex annonce {lon} octets, Thrift arrete a {}",
+                        index.fin
+                    ));
+                }
+                let mut t = ThriftCompact::nouveau(&octets[off..off + lon]);
+                let c = t.lire_champ()?;
+                if !matches!(c, ChampThrift::Suivant { type_: T_LISTE, identifiant: 1 }) {
+                    return Err(format!("{étiquette} `{nom}` : OffsetIndex sans page_locations"));
+                }
+                let (elem, n) = t.lire_liste()?;
+                if elem != T_STRUCT {
+                    return Err(format!("{étiquette} `{nom}` : page_locations non une liste de struct"));
+                }
+                // Les pages de DONNEES seulement, avec leurs offsets reels : un
+                // dictionnaire n'est pas une page de lignes et n'a pas d'entree
+                // dans l'OffsetIndex. La position avance sur TOUTES les pages.
+                let mut positions = Vec::new();
+                let mut position = morceau.debut_region()? as usize;
+                for en_tete in marche_pages(octets, morceau)? {
+                    if en_tete.type_ == PAGE_DONNEES_V1 || en_tete.type_ == PAGE_DONNEES_V2 {
+                        positions.push((position, en_tete.longueur_en_tete + en_tete.taille_compresse as usize));
+                    }
+                    position += en_tete.longueur_en_tete + en_tete.taille_compresse as usize;
+                }
+                if positions.len() != n {
+                    return Err(format!(
+                        "{étiquette} `{nom}` : OffsetIndex compte {n} entrees pour {} pages de \
+                         donnees",
+                        positions.len()
+                    ));
+                }
+                let mut k = 0usize;
+                for _ in 0..n {
+                    t.dernier_identifiant = 0;
+                    let mut loc: [Option<i64>; 3] = [None, None, None];
+                    loop {
+                        match t.lire_champ()? {
+                            ChampThrift::Arrete => break,
+                            ChampThrift::Suivant { type_, identifiant } => match (identifiant, type_) {
+                                (1, T_I64) => loc[0] = Some(t.i64_lu()?),
+                                (2, T_I32) => loc[1] = Some(t.i32_lu()? as i64),
+                                (3, T_I64) => loc[2] = Some(t.i64_lu()?),
+                                _ => t.sauter(type_)?,
+                            },
+                        }
+                    }
+                    let (position_reelle, longueur_reelle) = positions[k];
+                    if let (Some(o), Some(taille)) = (loc[0], loc[1]) {
+                        if o != position_reelle as i64 {
+                            return Err(format!(
+                                "{étiquette} `{nom}` page {k} : OffsetIndex.offset = {o} mais la \
+                                 marche en pages la pose a {position_reelle}"
+                            ));
+                        }
+                        if taille != longueur_reelle as i64 {
+                            return Err(format!(
+                                "{étiquette} `{nom}` page {k} : compressed_page_size = {taille} \
+                                 pour une page de {longueur_reelle} octets"
+                            ));
+                        }
+                    } else {
+                        return Err(format!(
+                            "{étiquette} `{nom}` page {k} : OffsetIndex sans offset ou taille"
+                        ));
+                    }
+                    k += 1;
+                }
+            }
+        }
+        Ok(())
     }
 }
