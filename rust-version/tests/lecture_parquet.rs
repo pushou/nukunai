@@ -695,6 +695,14 @@ struct ColonneMeta {
     /// les pages de donnees. Un champ qui apparait ailleurs qu'attendu est un
     /// pied de page d'une autre espece, meme s'il se laisse sauter.
     champs_vus: Vec<i16>,
+    /// Position (relativement au tampon du pied) de la varint `data_page_offset`
+    /// (champ 9) et de `dictionary_page_offset` (champ 11). Ce sont les deux
+    /// octets que la demolition vise pour faire mentir le pied sur la tete d'une
+    /// colonne : corrompu, ils deplacent `debut_region()` sans toucher au Thrift
+    /// qui suit, donc la copie inline reste identique et seule la confrontation
+    /// avec la premiere page reelle de la region rougit.
+    position_decalage_donnees: Option<(usize, usize)>,
+    position_decalage_dictionnaire: Option<(usize, usize)>,
     /// Numeros de champs du struct `Statistics` (champ 12) : les fixtures portent
     /// {3,5,6} (null_count, max_value, min_value), jamais les champs obsoletes
     /// 1/2/4.
@@ -1054,6 +1062,8 @@ fn lire_colonne_meta(t: &mut ThriftCompact) -> Result<ColonneMeta, String> {
         decalage_index: None,
         decalage_dictionnaire: None,
         champs_vus: Vec::new(),
+        position_decalage_donnees: None,
+        position_decalage_dictionnaire: None,
         champs_statistiques: Vec::new(),
         nb_nuls: None,
     };
@@ -1119,9 +1129,17 @@ fn lire_colonne_meta(t: &mut ThriftCompact) -> Result<ColonneMeta, String> {
             // dictionary_page_offset. Permuter ces trois la fait demarrer la marche
             // au milieu d'un corps de page : les en-tetes de page deviennent
             // absurdes, ce qui doit echouer bruyamment plutot que rendre des valeurs.
-            (9, T_I64) => c.data_page_offset = t.i64_lu()?,
+            (9, T_I64) => {
+                let avant = t.position;
+                c.data_page_offset = t.i64_lu()?;
+                c.position_decalage_donnees = Some((avant, t.position));
+            }
             (10, T_I64) => c.decalage_index = Some(t.i64_lu()?),
-            (11, T_I64) => c.decalage_dictionnaire = Some(t.i64_lu()?),
+            (11, T_I64) => {
+                let avant = t.position;
+                c.decalage_dictionnaire = Some(t.i64_lu()?);
+                c.position_decalage_dictionnaire = Some((avant, t.position));
+            }
             // 12 = statistics, 13 = encoding_stats, 14 = bloom_filter_offset, et
             // 15+ = key_value_metadata/size_statistics : des resumés. Ils ne
             // changent aucune valeur lue. Le champ 10 du fichier de capture est un
@@ -3667,6 +3685,70 @@ mod preuve_corps {
                 if entetes.is_empty() {
                     return Err(format!("{étiquette} `{nom}` : aucune page dans [{debut},{fin})"));
                 }
+                // La premiere page de la region doit etre celle que le pied met en
+                // tete. Le pied distingue `dictionary_page_offset` (champ 11, la
+                // page de dictionnaire quand la colonne est dictionnarisee) de
+                // `data_page_offset` (champ 9, premiere page de donnees). `debut`
+                // est le MIN des deux : si un dictionnaire est declare, c'est lui,
+                // et il doit se trouver en tete de region. Sinon c'est la premiere
+                // page de donnees. Confronter la marche a ce que le pied designe
+                // ferme le trou ou une page de donnees placerait la ou le pied
+                // attend un dictionnaire : les deux ecritures restantes (OffsetIndex,
+                // totaux) resteraient cohérentes entre elles, donc seul ce
+                // recoupement attrape le desaccord.
+                let premiere_page = &entetes[0];
+                match (cm.decalage_dictionnaire, cm.data_page_offset) {
+                    (Some(dico), data) if dico > 0 => {
+                        // Region attendue : le dictionnaire en tete, puis les donnees.
+                        if dico as usize != debut {
+                            return Err(format!(
+                                "{étiquette} `{nom}` : le pied declare un dictionnaire a \
+                                 {dico} alors que la region de pages debute a {debut} : le pied \
+                                 ment sur la tete de sa colonne"
+                            ));
+                        }
+                        if premiere_page.type_ != PAGE_DICTIONNAIRE {
+                            return Err(format!(
+                                "{étiquette} `{nom}` : le pied declare un dictionnaire a \
+                                 {dico}, mais la premiere page de la region [{debut},{fin}) est \
+                                 de type {} : la colonne est dictionnarisee, la tete doit etre \
+                                 une page de dictionnaire",
+                                premiere_page.type_
+                            ));
+                        }
+                        // La premiere page de DONNEES doit etre `data_page_offset` :
+                        // c'est la deuxieme page de la region, et sa position se
+                        // reconstruit en franchissant le dictionnaire.
+                        let position_donnees = debut
+                            + premiere_page.longueur_en_tete
+                            + premiere_page.taille_compresse as usize;
+                        if data as usize != position_donnees {
+                            return Err(format!(
+                                "{étiquette} `{nom}` : le pied place les donnees a {data} mais \
+                                 la region commence par un dictionnaire de {} octets en tete : \
+                                 les donnees demarreraient a {position_donnees}",
+                                premiere_page.taille_compresse
+                            ));
+                        }
+                    }
+                    (_, data) => {
+                        // Pas de dictionnaire : la premiere page est une page de donnees.
+                        if data as usize != debut {
+                            return Err(format!(
+                                "{étiquette} `{nom}` : le pied declare les donnees a {data} \
+                                 alors que la region de pages debute a {debut}"
+                            ));
+                        }
+                        if premiere_page.type_ != PAGE_DONNEES_V1 && premiere_page.type_ != PAGE_DONNEES_V2 {
+                            return Err(format!(
+                                "{étiquette} `{nom}` : sans dictionnaire, la premiere page de \
+                                 la region [{debut},{fin}) doit etre une page de donnees, or elle \
+                                 est de type {}",
+                                premiere_page.type_
+                            ));
+                        }
+                    }
+                }
                 regions += 1;
                 // La copie : les memes octets que le ColumnMetaData du pied.
                 let (dc, fc) = morceau
@@ -4382,6 +4464,70 @@ mod preuve_corps {
         );
     }
 
+    #[test]
+    fn pavage_refuse_un_offset_de_donnees_deplace() {
+        // Demolition de la confrontation pied/page. La colonne 0 est dictionnarisee :
+        // `debut_region()` prend le MIN de data_page_offset, index et dictionnaire, si
+        // bien que c'est le dictionnaire qui tete la region (dico < data). On corrompt
+        // UNIQUEMENT le varint `data_page_offset` dans le pied, en le reecrivant a une
+        // valeur plus grande : `debut` reste donc le dictionnaire (le min ne bouge
+        // pas), le Thrift du pied suit se lit toujours, et la copie inline reproduit
+        // toujours octet a octet le pied. Seule la confrontation entre `data_page_offset`
+        // et la position ou les donnees demarreraient reellement apres le dictionnaire
+        // doit rougir.
+        let (etiquette, octets_bruts) = fixture_unique();
+        let (meta, debut_pied) = lire_pied(&octets_bruts).expect("pied");
+        let morceau = &meta.groupes[0].colonne[0];
+        let cm = morceau.colonne.as_ref().expect("colonne");
+        assert!(
+            cm.decalage_dictionnaire.map_or(false, |d| d > 0),
+            "la colonne 0 doit etre dictionnarisee pour cette demolition"
+        );
+        let dico = cm.decalage_dictionnaire.expect("dictionnaire") as usize;
+        let data = cm.data_page_offset;
+        assert!(
+            dico < data as usize,
+            "le dictionnaire doit preceder les donnees ({dico} >= {data})"
+        );
+        let (avant, apres) = cm
+            .position_decalage_donnees
+            .expect("span du varint data_page_offset dans le pied");
+        let longueur = apres - avant;
+        // Reecriture a taille CONSTANTE : on pousse l'offset au-dela de sa valeur
+        // reelle sans changer la longueur du varint ni donc la suite du pied. On
+        // reencode en zigzag compact sur `longueur` octets, forme longue acceptee.
+        fn varint_zigzag_taille(v: i64, octets: usize) -> Vec<u8> {
+            let u = ((v << 1) ^ (v >> 63)) as u64;
+            let mut sortie = Vec::with_capacity(octets);
+            for i in 0..octets {
+                let bas = ((u >> (7 * i)) & 0x7F) as u8;
+                if i + 1 < octets {
+                    sortie.push(bas | 0x80);
+                } else {
+                    sortie.push(bas);
+                }
+            }
+            sortie
+        }
+        let nouvel_data = data + 1;
+        let bits = varint_zigzag_taille(nouvel_data, longueur);
+        assert_eq!(bits.len(), longueur, "reecriture a taille constante");
+        // Le span est relatif au tampon du pied, pas au fichier entier : `debut_pied`
+        // est la position du pied dans le fichier. On corrompt sur le clone.
+        let mut octets = octets_bruts.clone();
+        octets[debut_pied + avant..debut_pied + apres].copy_from_slice(&bits);
+        let (meta_abime, debut_abime) = lire_pied(&octets).expect("pied toujours lisible");
+        assert_eq!(debut_abime, debut_pied, "la demolition ne doit pas bouger le pied");
+        // Garde-fou : la demolition a bien bouge data sans toucher au dictionnaire ni
+        // au debut de region.
+        let cm_abime = &meta_abime.groupes[0].colonne[0].colonne.as_ref().expect("colonne");
+        assert_eq!(cm_abime.data_page_offset, nouvel_data);
+        assert_eq!(cm_abime.decalage_dictionnaire, cm.decalage_dictionnaire);
+        let erreur = prouver_pavage(&octets, &meta_abime, 4, debut_abime, &etiquette)
+            .expect_err("un data_page_offset deplace doit rougir");
+        assert!(erreur.contains("les donnees demarreraient a"), "{erreur}");
+    }
+
     /// Reecrit un OffsetIndex en remplacant l'offset de sa premiere entree.
     fn reencoder_offset_index(
         octets: &[u8],
@@ -4572,3 +4718,4 @@ mod preuve_corps {
         Ok(())
     }
 }
+
