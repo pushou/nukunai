@@ -1,0 +1,311 @@
+# GUIDE.rust — comment utiliser la version Rust
+
+Ce guide est le **manuel d'usage** du binaire `nukunai_rust` : ce qu'il lit, ce
+qu'il écrit, où, comment le configurer, quelles options existent et quels codes
+de sortie renvoie-t-il. Le [`README.rust`](README.rust) décrit, lui, l'**état**
+du portage (arborescence, validation, couche de preuve Parquet). On lit les
+deux, mais ils ne répondent pas à la même question : ici « comment je m'en sers »,
+là « ce qu'il y a dedans et pourquoi on peut lui faire confiance ».
+
+> Tout ce qui suit est vérifié contre le binaire `target/release/nukunai_rust`
+> et les sources (`src/main.rs`, `src/cfg.rs`, `src/engine.rs`, `src/report.rs`,
+> `src/load.rs`). Les exemples sont reproductibles depuis la racine du dépôt.
+
+---
+
+## 1. Démarrage rapide
+
+```sh
+# depuis rust-version/
+cargo build --release
+./target/release/nukunai_rust events.log.parquet          # scan, toutes familles
+./target/release/nukunai_rust -f connect events.log.parquet   # une seule famille
+./target/release/nukunai_rust --help                       # l'aide complète
+```
+
+Le binaire se lance sans argument pour scanner **les 2 fichiers les plus
+récents** du registre (voir §7 pour le chemin exact et la règle). Passer au
+moins un chemin explicite évite toute ambiguïté.
+
+---
+
+## 2. Les deux sous-commandes
+
+```
+nukunai_rust [OPTIONS] [FILES...]          # scanner
+nukunai_rust to-parquet [OPTIONS] <FILE>   # convertir ndjson -> parquet
+```
+
+`to-parquet` est un sous-programme : il doit être le **premier argument**. Tout
+le reste du guide concerne le scan ; la conversion est décrite en §8.
+
+---
+
+## 3. Options du scan
+
+| Option | Alias | Valeur par défaut | Rôle |
+|---|---|---|---|
+| `-f, --family` | | `all` | Famille à détecter : `all`, ou une seule parmi les 10 (§4). |
+| `-n, --num` | | `20` | Nombre de lignes **affichées dans le terminal** par famille. N'affecte PAS le rapport écrit (§5). |
+| `-p, --profile` | | `all` | Fonctions `local_cfg` actives, en CSV : `dns,network`. Voir §6. |
+| `-N, --no-noise` | | (non) | Supprime le bruit système bénin (pose `KUNAI_NOISE`). |
+| `-I, --ioc` | | `misp.iocs` | Fichier IOC MISP (JSONL) pour la famille `ioc`. |
+| `-x, --explore` | | (non) | Affichage dataframe interactif. En Rust il n'y a **pas** d'équivalent TUI : le repli `head(num)` s'applique, rendu identique. |
+| | `--infer-schema` | `200000` | Lignes d'inférence du schéma (lecture ndjson seulement). |
+| | `--no-json` | (non) | N'écrit que le `.md`, pas le `.json` (§5). |
+| | `-h, --help` | | Affiche l'aide. |
+
+**Forme `--opt=valeur` acceptée partout** (supplément Rust, absent des
+références Python/nushell) : `--family=connect`, `--num=5`, `--profile=dns,elk`.
+
+**Options acceptées mais SANS EFFET** — conservées uniquement pour la
+compatibilité de ligne de commande avec le Python/nushell :
+
+| Option | Pourquoi sans effet |
+|---|---|
+| `--no-convert` | Le scan lit le ndjson en **lazy direct** ; il n'y a pas de cycle conversion. |
+| `--force-convert` | Pas de cycle conversion/cache. |
+| `--cache-dir <dir>` | Pas de cycle conversion/cache. |
+
+Le Rust ne convertit jamais `.gz`/`.jsonl` en parquet : il lit la source
+directement. Le badge affiché `[lecture directe: <fichier>]` signale le fichier
+réellement lu (écart assumé face au Python, voir README §7 / décision portage).
+
+---
+
+## 4. Les 10 familles de détection
+
+`--family all` (défaut) itère sur les 10 familles dans cet **ordre canonique** :
+
+```
+execve  file_create  connect  send_data  dns_query  kill  bpf_prog_load  mmap_exec  prctl  ioc
+```
+
+`--family` n'accepte qu'**une seule** famille à la fois (pas de CSV ici,
+contrairement à `--profile`).
+
+**Une famille inconnue est une erreur fatale**, pas un « 0 alerte ». Le `.nu`
+d'origine meurt sur `error make` ; le port garde exactement le même message
+(`unknown family: <famille>`) et le même **code de sortie 1**. Le test de
+famille ne passe donc pas par le compteur tolérant de `detect_family` : un nom
+inventé ne peut jamais être avalé en un faux négatif.
+
+---
+
+## 5. Ce que produit un scan : où, comment
+
+Un scan **écrit toujours un dossier de rapport**, quel que soit le nombre
+d'alertes. Trois emplacements à connaître :
+
+### 5.1 Où
+
+Le dossier est `<grand-parent du fichier source>/scanresult<TS>/`, où `<TS>`
+est un horodatage local `%Y%m%d_%H%M%S` (ex. `scanresult20261217_172055`).
+
+> Règle héritée du Python : `log_dir = Path(file).resolve().parent.parent`.
+> Le « parent.parent » est lié à la structure du registre (le fichier source vit
+> dans un sous-dossier « hash » du registre ; on remonte d'un cran). Depuis un
+> fichier posé directement dans un dossier, le rapport part donc **deux niveaux
+> au-dessus**. Exemple mesuré : en scannant `dev_nushell/events.log.parquet`, le
+> rapport est écrit dans `dev_nushell/../scanresult<TS>/`, soit à côté de
+> `dev_nushell`. **Pensez-y avant de scanner une vérité terrain de référence** :
+> le dossier est créé à côté de la source, et `gen_report` (§10) refuse d'écraser
+> une cible existante pour cette raison.
+
+### 5.2 Le nom du rapport
+
+Le nom est **dérivé des compteurs**, non configurable. Format :
+`<hash7>_<fam><n>_<fam><n>….md` — hash court du dossier-parent du fichier, puis
+les familles **détectées** (compte > 0) dans l'ordre canonique, sinon `no_alert`.
+
+Exemple réel : `15e67237_execve1_connect35_send_data9286.md`. (Si le fichier
+n'a pas de dossier-parent exploitable, le hash est vide : `_connect1….md`.)
+
+### 5.3 Les fichiers écrits
+
+Pour chaque famille **non vide**, un parquet ; plus le bilan :
+
+| Fichier | Contenu | Condition |
+|---|---|---|
+| `<nom>.md` | Bilan : une section `## <famille> — N alerts` par famille, avec un tableau des 25 premières lignes | toujours |
+| `<nom>.json` | Bilan structuré (`schema_version` 1) | sauf `--no-json` |
+| `detections_<fam>.parquet` | Les détections de la famille, ouvrables directement | famille non vide |
+
+Le `.md` contient **25 lignes par famille** (contrairement au terminal, borné
+par `-n`). Le `.json` est écrit au format Python `json.dump(indent=1)` :
+indentation 1 espace, booléens `true`/`false`, tableaux vides `[]`, **aucun
+saut de ligne final** (miroir byte-à-byte du Python).
+
+Le terminal, lui, affiche pour chaque famille une ligne
+`≡≡  Family: <fam>   —  N alerts` suivie de `head(-n)` lignes, puis la liste des
+chemins écrits (`Report written:`).
+
+---
+
+## 6. Configurer : profils et allowlists (`--profile`)
+
+La config est à **deux étages**, miroir 1:1 de `kunai_local_cfg.nu` :
+
+1. **Base générique** (`default_defs`) : commune à toutes les machines
+   (agents/dépôts/CDN universels, utilitaires banaux, ports de service).
+2. **Profils par fonction** : thèmes d'allowlist ajoutés **selon la fonction
+   active**. Les fonctions connues sont, dans l'ordre canonique :
+
+```
+dns  network  docker  elk  kube
+```
+
+`--profile` accepte :
+
+- `all` (défaut) : les 5 fonctions dans l'ordre canonique.
+- un CSV : `dns,network`. L'ordre de **saisie** est respecté (pas de tri
+  canonique), les jetons inconnus sont filtrés, les doublons dédupliqués.
+- vide/inconnu : équivalent `all`.
+
+Le profil explicite (`--profile`) l'emporte sur la variable d'environnement
+`KUNAI_PROFILE` (posée elle-même par le moteur depuis `--profile`).
+
+### Fusion des allowlists — le piège `__append__`
+
+Chaque clé d'allowlist est **fusionnée** selon la présence du marqueur
+`__append__` en tête de liste :
+
+- **liste avec `__append__`** → concaténée à la base (dédupliquée, ordre
+  préservé) ;
+- **liste SANS marqueur** → **REMPLACE** la base. Ce n'est pas un ajout.
+
+Exemple réel : le profil `elk` remplace `allowlist_egress_paths` (pas d'ajout),
+alors que `dns` ajoute `127.0.0.11`/`127.0.0.1` à `dns_ips`. À surveiller quand
+on étend soi-même la config.
+
+### Variables d'environnement
+
+Le moteur propage son CLI au reste du code par variables d'environnement
+processus (miroir du CLI Python/nushell) :
+
+| Variable | Posée par | Lue par | Effet |
+|---|---|---|---|
+| `KUNAI_PROFILE` | `--profile` | `cfg::current_profile` | sélection des fonctions actives |
+| `KUNAI_NOISE` | `-N/--no-noise` | `engine` (détection bruit) | `"true"` = coupe le bruit bénin |
+| `KUNAI_IOC` | `-I/--ioc` | `engine::detect_ioc` | chemin du feed IOC MISP |
+
+Si `KUNAI_IOC` est absente/vide, la famille `ioc` lit le fichier `misp.iocs`
+(par défaut, dans le répertoire courant).
+
+Pour inspecter la config résolue côté Rust (validation croisée avec le Python) :
+
+```sh
+cargo run --release --quiet --example dump_cfg -- 'dns,network'
+```
+
+---
+
+## 7. Lecture des fichiers et registre
+
+### Dispatch par extension
+
+| Extension du fichier | Lecture |
+|---|---|
+| `.parquet` | `scan_parquet` direct (déjà aplati : `data`/`info` dépliés). |
+| `.jsonl` / `.jsonl.gz` / `.json` / tout le reste | ndjson lazy (gzip détecté), puis dépliage de `data`/`info`. `--infer-schema` borne l'inférence. |
+
+Un fichier `.gz` est vérifié **intact** avant scan (décompression complète,
+miroir de `gzip -t`). S'il est tronqué/corrompu (écriture en cours), le fichier
+est **ignoré** avec un avertissement, sans interrompre le scan des autres.
+
+### Fichiers par défaut (sans argument)
+
+Sans `FILES`, le scan prend **les 2 fichiers les plus récents** du registre :
+
+- registre : `/run/media/pouchou/SSD2T/ips-ids-siem-pcaps/kunai/kunai_registry/kunai`
+  (constante `REGISTRY_DIR` dans `src/main.rs`, spécifique à la machine) ;
+- candidats : `*.gz` et `*.parquet` (`events.log` exclu), triés par `mtime`,
+  les 2 plus récents.
+
+Passer un chemin explicite court-circuite cette logique. Un fichier introuvable
+décliche un avertissement `⚠ file not found` (et non une erreur).
+
+---
+
+## 8. Convertir : `to-parquet`
+
+Sous-programme miroir de `kunai_py_to_parquet.py`, pour produire un parquet à
+partir d'un ndjson :
+
+```sh
+./target/release/nukunai_rust to-parquet [OPTIONS] <FILE>
+```
+
+| Option | Valeur par défaut | Rôle |
+|---|---|---|
+| `--infer-schema <N>` | `200000` | Lignes d'inférence du schéma. |
+| `--eager` | (lazy) | Conversion eager : ~6× plus rapide, très gourmande en RAM. |
+| `--noflat` | (aplati) | Ne pas aplatir `data`/`info`. |
+| `-o, --output <fichier>` | dérivé | Nom exact du parquet de sortie. |
+
+- **Nom de sortie par défaut** : règle convergente — on retire un `.gz` éventuel
+  puis on ajoute `.parquet` (`test.jsonl.gz` et `test.jsonl` convergent vers
+  `test.jsonl.parquet`).
+- Un fichier déjà `.parquet` est **ignoré** (`skipping … already converted`).
+- Un fichier source introuvable affiche `file … not found` et sort en **succès**
+  (miroir du Python).
+- `--eager` + `.gz` : décompression vers un temporaire **non destructif**,
+  supprimé dans tous les cas. Lazy (défaut) : le gz est lu directement.
+
+`-o/--output` n'existe **que** pour `to-parquet`. Le nom du rapport de scan,
+lui, n'est pas configurable (§5.2).
+
+---
+
+## 9. Codes de sortie
+
+| Code | Signification |
+|---|---|
+| `0` | Succès (scan ou conversion, y compris « fichier not found » de `to-parquet`). |
+| `1` | Erreur fatale : I/O, polars, **famille inconnue**, gzip corrompu en écriture, etc. Le message est préfixé `erreur:`. |
+| `2` | Erreur d'**usage** de la CLI (option inconnue, valeur manquante ou invalide). Miroir d'`argparse` : stderr + code 2. |
+
+Une famille inconnue et une erreur de polars sortent donc toutes deux en `1`,
+mais pour des causes distinctes ; seul un problème de ligne de commande sort en `2`.
+
+---
+
+## 10. Outils de validation (ne font pas partie du produit)
+
+Trois `examples/` servent à la validation croisée avec la vérité terrain Python.
+Ils se lancent via `cargo run --example`, pas via le binaire :
+
+```sh
+# config résolue côté Rust, en JSON, pour comparaison élément par élément
+cargo run --release --quiet --example dump_cfg   -- 'dns,network'
+
+# DataFrames de détection (une source x une famille par parquet)
+# OUT = $KUNAI_DUMP_OUT sinon target/py_rows_rs ; sans argument = les 18 clés
+cargo run --release --quiet --example dump_rows  -- <cle> [<cle> ...]
+
+# sorties md+json depuis une fixture, horodatage fixe, pour byte-à-byte
+cargo run --release --quiet --example gen_report
+```
+
+> `gen_report` possède un **garde-fou anti-écrasement** : `write_report` écrit à
+> côté du fichier source (§5.1), donc passer directement une source de vérité
+> terrain écraserait les sorties de référence Python. Le script refuse d'écrire
+> si la cible existe : copier la source dans un répertoire de travail hors dépôt
+> avant de la lui passer.
+
+---
+
+## 11. Récapitulatif des pièges
+
+- `--no-convert`, `--force-convert`, `--cache-dir` sont acceptés mais **sans
+  effet** : le Rust lit en direct, il ne convertit jamais.
+- `-n/--num` borne l'**affichage terminal**, pas le rapport (25 lignes/famille).
+- Le rapport s'écrit **deux niveaux au-dessus** de la source
+  (`scanresult<TS>/`), pas dans le dossier de la source.
+- Le nom du rapport est **dérivé des compteurs**, non configurable ; `-o` ne
+  concerne que `to-parquet`.
+- Une famille inconnue = **erreur** (code 1), jamais un « 0 alerte ».
+- Une liste d'allowlist **sans `__append__`** remplace la base au lieu de
+  s'y ajouter.
+- Sans argument, on scanne les **2 plus récents** du registre (chemin
+  machine-spécifique), pas un fichier « évident ».
