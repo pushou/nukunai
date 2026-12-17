@@ -176,6 +176,8 @@ lieu de revendiquer une victoire.
 Les hauteurs Parquet du contrat (`hauteurs=<produit>:<lignes>`) sont relues par un
 décodeur Thrift CompactProtocol sans dépendance, validé contre `polars` sur les 211
 `.parquet` du dépôt (`tests/valider_hauteur_parquet.py` : **211 égales, 0 fausse**).
+Ce décodeur vit dans le crate `rust-version/thrift/` du workspace (`nukunai_thrift`,
+extrait de `tests/lecture_parquet.rs`), sans aucune dépendance.
 
 ## Artefacts à ne jamais versionner
 

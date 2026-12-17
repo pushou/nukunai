@@ -3,7 +3,15 @@ name = "nukunai_rust"
 version = "0.1.0"
 edition = "2021"
 
+# Workspace : `thrift` est le decodeur Thrift Compact extrait de ce test
+# (briefing Qwen Flash section 11). La racine du workspace est ce package, donc
+# `cargo test` a la racine continue de tout construire et de tout tester.
+[workspace]
+members = [".", "thrift"]
+
 [dependencies]
+# Decodeur Thrift Compact du test `lecture_parquet.rs` (second lecteur Parquet).
+nukunai_thrift = { path = "thrift" }
 # `dtype-i128` : les parquet kunai produits par pyarrow contiennent des colonnes
 # decimal/Int128 (ex. events.log) ; sans cette feature le lecteur lève
 # « Arrow datatype Int128 not supported by Polars ». polars-python l'accepte par

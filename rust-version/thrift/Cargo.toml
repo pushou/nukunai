@@ -1,0 +1,8 @@
+[package]
+name = "nukunai_thrift"
+version = "0.1.0"
+edition = "2021"
+
+# Decodeur Thrift Compact Protocol, extrait de tests/lecture_parquet.rs (briefing
+# Qwen Flash section 11). Sans dependance : la preuve doit rester autonome.
+[dependencies]

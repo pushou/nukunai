@@ -1362,12 +1362,17 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "flate2",
+ "nukunai_thrift",
  "polars",
  "serde",
  "serde_json",
  "sha2",
  "zstd",
 ]
+
+[[package]]
+name = "nukunai_thrift"
+version = "0.1.0"
 
 [[package]]
 name = "num-derive"
