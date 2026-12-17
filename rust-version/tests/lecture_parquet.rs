@@ -267,7 +267,6 @@ fn hexa(octets: &[u8]) -> String {
     octets.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-#[cfg(test)]
 mod tests_sha256 {
     use super::*;
 
@@ -4337,6 +4336,21 @@ mod preuve_corps {
         let mut vus = 0usize;
         let mut fin_corps = 0usize;
         let mut tailles = 0usize;
+        // Aggregats de poids (piste 2) : chaque colonne est recoupée page à page
+        // sans décodage : les tailles non compressées des en-têtes retombent sur
+        // total_uncompressed_size sous UNE seule forme dans ce corpus, et les
+        // valeurs/null_count des pages de données retombent sur les compteurs du
+        // pied. Les décomptes de formes et les totaux verrouillent l'échelle.
+        let mut corps_seuls = 0usize;
+        let mut corps_plus_en_tetes = 0usize;
+        let mut pages = 0usize;
+        let mut pages_dico = 0usize;
+        let mut pages_v1 = 0usize;
+        let mut colonne_valeurs_ok = 0usize;
+        let mut colonne_nulls_ok = 0usize;
+        let mut colonnes = 0usize;
+        let mut somme_poids_corps = 0i64;
+        let mut somme_poids_en_tetes = 0i64;
         for (cle, chemin, sha_attendue) in &fixtures {
             let octets = fs::read(chemin).expect("lecture");
             tailles += octets.len();
@@ -4352,7 +4366,95 @@ mod preuve_corps {
             trous += t;
             vus += 1;
             fin_corps += debut_pied;
+            // -- poids de pages recoupes sur TOUTES les fixtures, pas seulement
+            // celles de la decompression : la marche en pages lit chaque en-tete,
+            // et chaque en-tete porte son propre poids declare.
+            for groupe in &meta.groupes {
+                for morceau in &groupe.colonne {
+                    let cm = morceau.colonne.as_ref().expect("colonne");
+                    colonnes += 1;
+                    let entetes = marche_pages(&octets, morceau)
+                        .unwrap_or_else(|e| panic!("{cle} : marche en pages : {e}"));
+                    assert!(
+                        !entetes.is_empty(),
+                        "{cle} : colonne {} sans page dans sa region", cm.chemin.join(".")
+                    );
+                    let mut corps = 0i64;
+                    let mut en_tetes = 0i64;
+                    let mut valeurs_page = 0i64;
+                    let mut nulls_page = 0i64;
+                    for e in &entetes {
+                        match e.type_ {
+                            PAGE_DICTIONNAIRE => {
+                                pages_dico += 1;
+                                assert!(
+                                    e.dictionnaire.is_some(),
+                                    "{cle} : page de dictionnaire sans DictionaryPageHeader"
+                                );
+                            }
+                            PAGE_DONNEES_V1 => {
+                                pages_v1 += 1;
+                                let d = e
+                                    .donnees_v1
+                                    .as_ref()
+                                    .expect("page de donnees V1 sans DataPageHeader");
+                                valeurs_page += d.nb_valeurs as i64;
+                                if let Some(n) = d.nb_nuls {
+                                    nulls_page += n;
+                                }
+                            }
+                            t => panic!(
+                                "{cle} : colonne {} : type de page {t} inconnu : ce corpus ne \
+                                 porte que des pages V1 et des pages de dictionnaire",
+                                cm.chemin.join(".")
+                            ),
+                        }
+                        corps += e.taille_non_compresse as i64;
+                        en_tetes += e.longueur_en_tete as i64;
+                    }
+                    pages += entetes.len();
+                    somme_poids_corps += corps;
+                    somme_poids_en_tetes += en_tetes;
+                    // La forme du total_non_compresse est un FAIT de corpus, pas une
+                    // liberte d'ecrivain : ici, corps + en-tetes, toujours. La forme
+                    // « corps seuls » que la lecture tolere (conventions divergentes
+                    // entre ecrivains) n'apparait SUR AUCUNE fixture : si un jour un
+                    // ecrivain des formes differentes entrait dans le corpus, ce
+                    // compteur rougirait et la tolérance deviendrait un choix,
+                    // pas un reflexe.
+                    if corps == cm.total_non_compresse {
+                        corps_seuls += 1;
+                    }
+                    if corps + en_tetes == cm.total_non_compresse {
+                        corps_plus_en_tetes += 1;
+                    }
+                    if valeurs_page == cm.nb_valeurs {
+                        colonne_valeurs_ok += 1;
+                    }
+                    if Some(nulls_page) == cm.nb_nuls {
+                        colonne_nulls_ok += 1;
+                    }
+                    let nom = cm.chemin.join(".");
+                    assert_eq!(
+                        corps + en_tetes, cm.total_non_compresse,
+                        "{cle} colonne `{nom}` : total_uncompressed_size = {} alors que la \
+                         marche page a page compte {corps} octets de corps + {en_tetes} octets \
+                         d'en-tetes Thrift : un poids de page invente ne peut pas passer ici",
+                        cm.total_non_compresse
+                    );
+                }
+            }
         }
+        // Les deux formes ne se sont jamais rencontrees : c'est un fait du corpus,
+        // verrouille par les comptes. Et les compteurs de valeurs/nulls des pages
+        // retombent sur le pied colonne par colonne.
+        assert_eq!(corps_seuls, 0, "la forme « corps seuls » apparait : la tolérance de la \
+         lecture n'est plus un choix mais un fait a documenter");
+        assert_eq!(corps_plus_en_tetes, colonnes);
+        assert_eq!(colonne_valeurs_ok, colonnes, "des colonnes dont les pages de donnees ne \
+         comptent pas le meme nombre de valeurs que num_values du pied");
+        assert_eq!(colonne_nulls_ok, colonnes, "des colonnes dont les null_count des pages ne \
+         retombent pas sur null_count du pied");
         // Verrou d'agregat : 73 fixtures, et la somme de leurs tailles de fichiers
         // est une constante contractuelle. 5 024 858 = 4 901 103 (corps pave sans
         // la magie de tete) + 122 879 (pieds sans longueur ni magie de queue)
@@ -4365,9 +4467,29 @@ mod preuve_corps {
             (73, 5_024_858),
             "le corpus du manifeste doit peser exactement 5 024 858 octets sur 73 fixtures"
         );
+        // Verrou d'echelle sur les poids de pages : la marche a lu exactement ce
+        // corpus-la. 635 colonnes, dont 561 dictionnarisees (une page de
+        // dictionnaire chacune) et 653 pages de donnees V1, sans aucune page V2 ;
+        // 21 418 887 + 43 013 = 21 461 900, la somme des total_uncompressed_size
+        // annoncee par les pieds. Regenerer les fixtures meme avec un ecrivain
+        // different deplace ces constantes : la couverture des poids suit le
+        // corpus, pas les seules fixtures de decompression.
+        assert_eq!(
+            (colonnes, pages, pages_dico, pages_v1),
+            (635, 1_214, 561, 653)
+        );
+        assert_eq!(
+            somme_poids_corps + somme_poids_en_tetes,
+            21_461_900
+        );
         eprintln!(
             "pavage sur {vus} fixtures du manifeste : {regions} regions, {trous} copies inline, \
              {fin_corps} octets de corps (total des fins de pavage), {tailles} octets de fichiers au total"
+        );
+        eprintln!(
+            "poids de pages : {pages} pages ({pages_dico} de dictionnaire, {pages_v1} V1) sur \
+             {colonnes} colonnes ; corps {somme_poids_corps} octets + en-tetes \
+             {somme_poids_en_tetes} octets = total_uncompressed"
         );
     }
 
