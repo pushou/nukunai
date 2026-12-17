@@ -2,7 +2,7 @@
 
 Ce guide est le **manuel d'usage** du binaire `nukunai_rust` : ce qu'il lit, ce
 qu'il écrit, où, comment le configurer, quelles options existent et quels codes
-de sortie renvoie-t-il. Le [`README.rust`](README.rust) décrit, lui, l'**état**
+de sortie renvoie-t-il. Le [`README.md`](README.md) décrit, lui, l'**état**
 du portage (arborescence, validation, couche de preuve Parquet). On lit les
 deux, mais ils ne répondent pas à la même question : ici « comment je m'en sers »,
 là « ce qu'il y a dedans et pourquoi on peut lui faire confiance ».

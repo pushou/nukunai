@@ -1,185 +1,265 @@
-# nukunai_rust
+# Rust — l'état du portage (`nukunai_rust`)
 
-Portage **1:1 en portée de détection** (polars 0.55) du moteur de détection de
-compromission `kunai_py/`. Le port n'est pas réécrit « dans l'esprit » du Python : il en
-reproduit la sémantique exacte, y compris les choix contre-intuitifs (listes vides qui
-rendent `false`, propagation `null` de `not_legit`, réputation de **flux** = IP **+** port,
-exception NTP réduite au port 123).
+Document d'état du portage Rust (`rust-version/`). Le `README.md` à la racine du
+dépôt décrit la surface grand public (scripts nushell) ; celui-ci décrit le crate
+Rust : ce qu'il prouve, comment il le prouve, et avec quels chiffres mesurés à date.
+Son usage quotidien (options, familles, config, codes de sortie) est dans
+[`GUIDE.rust`](GUIDE.rust).
 
-Ce **1:1 ne couvre pas la surface de ligne de commande** : là, l'écart est mesuré et
-consigné, pas nié. Voir « Contrat de divergence CLI » plus bas.
+Deux lectures possibles :
+
+- **ce que fait le portage et comment il est validé** (sections 1 à 6) ;
+- **la couche de preuve Parquet**, le gros morceau récent : un SECOND lecteur,
+  écrit depuis les octets, qui repave le corps d'un Parquet sans faire confiance
+  au premier (section 7).
+
+---
+
+## 1. Ce que c'est
+
+`nukunai_rust` est le portage **1:1 en portée de détection** (polars 0.55) du
+moteur de détection de compromission `kunai_py/` : les 10 familles
+(`execve`, `file_create`, `connect`, `send_data`, `dns_query`, `kill`,
+`bpf_prog_load`, `mmap_exec`, `prctl`, `ioc`/MISP), la configuration à deux
+étages (socle `default` + profils par fonction), les rapports `.md` + `.json`
+et la ligne de commande `scan` / `to-parquet`.
+
+Le 1:1 porte sur la **sémantique**, y compris les choix contre-intuitifs
+(listes vides qui rendent `false`, propagation `null` de `not_legit`,
+réputation de flux = IP **et** port, exception NTP réduite au port 123).
+Il ne couvre **pas** la surface CLI : l'écart y est mesuré, consigné
+(`tests/parite_rust_nu.tsv`) et validé par un vérificateur indépendant
+(section 6).
+
+```
+rust-version/
+├── Cargo.toml              # workspace : [".", "thrift"]
+├── src/
+│   ├── lib.rs              # pub mod cfg, engine, load, report, rules
+│   ├── main.rs             # binaire CLI (scan + to-parquet)
+│   ├── cfg.rs              # Config + allowlists (default + profils par fonction)
+│   ├── engine.rs           # MOTEUR : 10 familles (LazyFrame → LazyFrame)
+│   ├── load.rs             # chargement ndjson/parquet + helpers polars
+│   ├── report.rs           # rapports .md + .json + bilan
+│   └── rules.rs            # règles génériques (Expr polars)
+├── thrift/                 # crate `nukunai_thrift` : décodeur Thrift Compact,
+│   └── src/lib.rs          #   sans aucune dépendance (extrait de lecture_parquet)
+├── examples/               # dump_cfg, dump_rows, gen_report (régénérateurs)
+└── tests/                  # 9 suites Rust + manifeste des preuves + outils
+```
+
+## 2. Construire et exécuter
 
 ```bash
+cd rust-version
 cargo build --release
 ./target/release/nukunai_rust --help
 ./target/release/nukunai_rust -f connect -n 20 ../logs/ngsoti/<hash>/kunai.jsonl
 ./target/release/nukunai_rust to-parquet <fichier.jsonl.gz> [--output out.parquet]
 ```
 
-## Écart assumé avec le Python : pas de cycle conversion/cache
+Aucune dépendance n'est requise pour le crate `thrift/` : il se construit et se
+teste seul (`cargo test -p nukunai_thrift`).
 
-Le Python convertit d'abord `.gz`/`.jsonl` en `.parquet` (subprocess
-`kunai_py_to_parquet.py`, cache comparé par mtime) puis analyse le parquet
-(`engine.py:198-241`). Le Rust **lit la source en lazy directement**
-(`load.rs` : `LazyJsonLineReader` + dépliage `data`/`info`, `scan_parquet` pour
-un parquet). Décision de portage, verrouillée par la convergence : 180 paires
-et 360 291 lignes identiques.
-
-Conséquences visibles :
-
-- l'en-tête de scan affiche `[lecture directe: <fichier>]` et jamais
-  `[converted → …]` ni `[parquet cache: …]` (le badge Python signalerait un
-  cycle inexistant, `engine.py:1289-1292`) ;
-- `--no-convert`, `--force-convert` et `--cache-dir` sont **acceptés pour la
-  compatibilité de ligne de commande mais sans effet** sur le scan ;
-- `-x`/`--explore` est accepté : polars Rust n'a pas d'équivalent TUI à
-  `DataFrame.explore()`, donc le rendu est le **repli** du Python,
-  `head(num)` (`engine.py:973-977`) ;
-- une erreur d'usage de la ligne de commande (option inconnue, valeur manquante
-  ou invalide) sort en **code 2**, comme argparse ; les erreurs I/O et polars
-  restent en 1.
-
-## Validation : la preuve est versionnée, pas décrétée
-
-Chaque preuve est un test **ou** un fixture régénéré, jamais un compteur
-bricolé. Une erreur interne ne peut jamais être masquée par un compteur `0`.
+## 3. Lancer la validation
 
 ```bash
-# suite rapide (convergence sur sous-ensemble léger)
+# suite rapide (convergence sur sous-ensemble léger) — package racine seul
 cargo test --release
 
 # suite complète : convergence 18 sources x 10 familles + comparaison des lignes
 KUNAI_CONVERGE=all KUNAI_ROWS=1 cargo test --release
+
+# tout le workspace (package racine + crate `nukunai_thrift`)
+cargo test --workspace --release
 ```
 
-Résultat attendu : **51 passed / 0 failed** (lib 4, cfg_parity 4, cli 8,
-convergence 3, load 2, report 4, report_truth 3, rows 1, rules 22).
+État mesuré (release, déc. 2026) : `cargo test --release` à la racine teste le
+**package racine seul** (la racine du workspace est ce package) : **72 tests,
+0 échec** en 12 cibles. Le crate `nukunai_thrift` ajoute **3 tests** ; pour les
+voir il faut `--workspace` ou `-p nukunai_thrift`. Total workspace : **75 tests,
+0 échec**. La première compilation après un reworkspace prend ~12 min (cache
+invalide) ; ensuite ~30 s.
 
-| Suite | Ce qu'elle prouve | Référence Python |
+| Suite | Ce qu'elle prouve |
+|---|---|
+| `tests/convergence_test.rs` (3) | les **180 compteurs** (18 sources × 10 familles) identiques au Python, et le bruit NTP suit `KUNAI_NOISE` |
+| `tests/rows_test.rs` (1, `KUNAI_ROWS=1`) | les **360 291 lignes** elles-mêmes : ordre des colonnes, dtypes, ordre et valeur des lignes |
+| `tests/cfg_parity_test.rs` (4) | config + allowlists élément par élément : 11 profils × 12 clés = 2 810 éléments |
+| `tests/report_test.rs` (4) | contenu du rapport : 10 familles ordonnées, compteurs markdown = hauteurs, JSON parseable |
+| `tests/report_truth_test.rs` (3) | **vérité terrain du rapport** : `.md` octet par octet, `.json` intégral, SHA-256 pur Rust (sans dépendance) recalculé et égal au digest versionné |
+| `tests/rules_test.rs` (22) | prédicats et cas limites sensibles : `::ffff:172.16.`, NTP 123, listes vides, ports inhabituels |
+| `tests/cli_test.rs` (8) | contrat CLI : codes de sortie (2 comme argparse), badge honnête, flags sans effet acceptés |
+| `tests/load_test.rs` (2) | dépliage `data`/`info` du ndjson et détection gzip d'un `.jsonl.gz` |
+| `tests/lecture_parquet.rs` (21) | **le second lecteur Parquet** : SHA-256 FIPS, décodage des pages, pavage du corps, démolitions (section 7) |
+| `nukunai_thrift` (3) | le décodeur Thrift Compact extrait en crate : stop, zigzag, struct imbriquée |
+
+## 4. Le manifeste des preuves : `tests/preuve_manifest.tsv`
+
+Un seul endroit où un test d'intégration a le droit de chercher une entrée de
+preuve : le manifeste. Chaque ligne déclare un objet, sa taille et son
+sha256 ; le chargeur `tests/preuve/mod.rs` exige que le fichier existe, pèse
+juste et hache juste **avant** de le confier au test. Aucun repli silencieux :
+une entrée absente ou incohérente fait échouer le test, avec le grief écrit en
+français, nom de la colonne et valeurs.
+
+Le manifeste n'est **pas saisi à la main** :
+
+- `gen_manifeste_preuves.py` le **génère** depuis des faits du dépôt (contenu
+  des contrats, octets des miroirs, `git ls-files`, littéraux des sources Rust) ;
+- `check_manifeste_preuves.py` le **vérifie par un chemin indépendant** et peut
+  le contredire (ce n'est pas une intention, c'est une différence
+  d'implémentation mesurée) ;
+- `test_manifeste_contredit.py` prouve que ce vérificateur n'est pas creux :
+  il contredit un manifeste falsifié et un objet de preuve corrompu.
+
+Un rôle (`convergence`, `lignes`, `bruit`, …) n'est accordé à un test que si ce
+test peut **littéralement lire le contrat** ; sinon le manifeste écrit `RETIRE`
+au lieu d'affirmer. Le registre `tests/readme_gt_sources.tsv` fait de même pour
+les sources de la vérité terrain nushell : un `.gz` miroir versionné rend
+vérifiable une source trop lourde pour git sans renoncer au contrat.
+
+Volume mesuré du contrat (déc. 2026) : 18 sources (17 `.jsonl.gz` + 1
+`parquet.gz`), 88 fixtures dont **73 `.parquet`**, 42 270 491 octets de preuves
+déclarés.
+
+## 5. La vérité terrain est régénérable, pas décrétée
+
+Chaque fixture de comparaison a son régénérateur, et les régénérateurs
+**échouent** si le fixture versionné n'est plus conforme :
+
+| Régénérateur | Fixture | Garde-fou |
 |---|---|---|
-| `tests/convergence_test.rs` (3) | les **180 compteurs** (`18 sources × 10 familles`) sont identiques, et le bruit NTP suit `KUNAI_NOISE` | rejouée par `tests/gen_py_counts.py`, fixture `tests/py_all_refs.json` |
-| `tests/rows_test.rs` (1, `KUNAI_ROWS=1`) | **les lignes elles-mêmes** : ordre des colonnes, dtypes, ordre et valeur des **360 291** lignes, pas seulement les hauteurs | `tests/py_rows/` (gitignoré) régénéré par `tests/gen_py_rows.py`, manifest `tests/py_rows/manifest.json` |
-| `tests/cfg_parity_test.rs` (4) | config + allowlists **élément par élément** : ordre, multiplicité (doublons compris), chaînes exactes, sur 11 profils × 12 clés = 2 810 éléments | fixture `tests/cfg_profiles_refs.json`, produit par `kunai_py/local_cfg.load_cfg()` |
-| `tests/report_test.rs` (4) | contenu du rapport : 10 familles ordonnées, compteurs markdown = hauteurs, JSON parseable, nom de sortie `scanresult<TS>/` | — |
-| `tests/report_truth_test.rs` (3) | **vérité terrain du rapport** : `.md` octet par octet contre `tests/report_md_ref.md`, champs intégraux du `.json`, `sha256_normalise` recalculé en interne (SHA-256 sans dépendance) égal à celui du fixture ; **forme du fichier écrit** : le `.json` brut relu est re-sérialisé à l'identique par la convention `json.dumps(indent=1, ensure_ascii=False)` sans saut de ligne final, et le `.md` se termine bien par un saut de ligne ; la garde de comparaison est elle-même testée (un octet altéré doit être signalé, à la bonne ligne) | fixture `tests/report_json_digest.json`, régénéré par `tests/gen_json_digest.py` |
-| `tests/rules_test.rs` (22) | prédicats et cas limites sensibles : `::ffff:172.16.`, NTP 123, `not_legit`, listes vides, `starts_with_any`, classe d'échappement regex, ports inhabituels | attendus calculés par le Python |
-| `tests/cli_test.rs` (8) | contrat de ligne de commande : codes de sortie 2, `-x/--explore`, badge honnête, flags sans effet acceptés, aide | `kunai_py/engine.py` (argparse) |
-| `tests/load_test.rs` (2) | dépliage `data`/`info` du ndjson et détection gzip d'un `.jsonl.gz` | micro-sources ndjson écrites par le test |
+| `tests/gen_py_counts.py` | `tests/py_all_refs.json` (180 compteurs) | refuse d'écrire si la regénération diverge |
+| `tests/gen_py_rows.py` | `tests/py_rows/` (360 291 lignes) | manifest `tests/py_rows/manifest.json` haché |
+| `tests/gen_json_digest.py` | `tests/report_json_digest.json` | normalisation figée dans la docstring |
+| `tests/gen_readme_gt.sh` + `gen_readme_gt_manifest.py` | `tests/readme_gt.json` (surface nushell) | refuse d'écrire sur des octets différents du contrat |
+| `tests/gen_capture_digest.py` | `tests/capture_json_digest.json` | projection hachatière de la capture de rapport |
+| `tests/gen_manifeste_preuves.py` | `tests/preuve_manifest.tsv` | vérificateur indépendant + test de contradiction |
 
-Fixtures de vérité terrain du rapport : `tests/report_md_ref.md` (identique
-byte à byte au `.md` Python, 5 676 octets, md5 `f47bffe79af25c657185b49c3c0bce3a`)
-et `tests/report_json_digest.json` (compteurs, clés racine **dans l'ordre**,
-agrégats et sha256 du JSON normalisé ; seuls `generated_at`, `scan_ts` et
-`sample.file` sont neutralisés, d'où le sha `baa4d095…`).
+Deux outils d'audit complètent la chaîne : `cmp_readme_gt.py` compare deux
+éditions d'une vérité terrain (les cas déjà figés ont-ils changé de
+comportement ?) et `audit_readme_gt.py` relit le fichier promouvable seul,
+contre le contrat d'acceptation.
 
-Piège assumé : `octets_bruts` du fixture vaut **551 447**, la taille du `.json`
-**Python**. La taille du `.json` Rust dépend du répertoire de travail, le chemin
-de la source étant écrit dans `sample.file` (551 437 avec un scratch dont le
-chemin fait 78 caractères). Cette taille n'est donc **pas** comparable au fichier
-Rust, et le test ne la compare pas : l'asserter reviendrait à tester le nom d'un
-répertoire temporaire. Ce qui est comparable et asserté, c'est
-`octets_normalise` : la taille du document **après** neutralisation des trois
-champs horloge/chemin, soit **551 349** des deux côtés, identique au `sha256_normalise`.
+Piège documenté : `octets_bruts` du fixture rapport vaut 551 447 (taille du
+`.json` Python) ; la taille du `.json` Rust dépend du répertoire de travail,
+donc n'est **pas** comparable. Ce qui est comparable et asserté, c'est
+`octets_normalise` : 551 349 des deux côtés, égal au `sha256_normalise`.
 
-## Outils de preuve (examples)
+## 6. Contrat de parité CLI (nushell ↔ binaire Rust)
 
-Ce ne sont pas des produits, ce sont les régénérateurs de la preuve :
+La surface CLI des entrées nushell (`kunai_*.nu`) et celle du binaire ne
+coïncident pas : fait **mesuré**, consigné ligne par ligne dans
+`tests/parite_rust_nu.tsv` (255 lignes de contrat + en-tête : 214 cas, 22 opt,
+8 ns, 2 endpoint, 6 module, 2 hors, 1 rustopt), provenance du binaire consignée
+par sha256 dans l'en-tête du fichier.
 
 ```bash
-# config résolue Rust en JSON -> à comparer à tests/cfg_profiles_refs.json
-cargo run --release --quiet --example dump_cfg -- 'dns,docker;xyz'
-
-# DataFrames de détection Rust (une source x une famille par parquet),
-# comparables aux parquets Python de tests/py_rows/
-KUNAI_DUMP_OUT=/tmp/py_rows_rs cargo run --release --quiet --example dump_rows
-
-# rapport md+json avec horodatage fixe, pour cmp byte à byte avec la vérité terrain
-# ATTENTION : write_report écrit scanresult<TS>/ à côté du FICHIER SOURCE. Pointer
-# sur la source de vérité terrain écraserait les rapports Python de référence, donc
-# copier la source dans un répertoire de travail hors dépôt ; l'outil refuse si la
-# sortie existe déjà.
-cargo run --release --quiet --example gen_report -- <copie>/ab12cd3_sample/events.log.parquet 20261212_184302
+python3 tests/gen_parite_rust_nu.py           # générer le contrat
+python3 tests/check_parite_rust_nu.py         # vérifier par un chemin indépendant (~20 s)
+python3 tests/check_parite_rust_nu.py --rejouer   # rejouer les 214 cas (~2 min)
+python3 tests/test_verificateur_contredit.py --rejouer  # 7 injections : le vérificateur doit contredire
 ```
 
-`gen_py_counts.py` rejoue les 180 compteurs attendus depuis le Python et
-**échoue** si le fixture `tests/py_all_refs.json` n'est plus conforme (le fixture
-de la preuve centrale est donc régénérable, pas décrété) :
+Le vérificateur ne reprend **aucune** ligne du générateur : il relit les
+`def main` des `.nu`, l'aide du binaire, les octets du dépôt et les règles de
+conversion, et recalcule chaque statut. Limite mesurée du mode statique : il ne
+voit pas un `code_rust` falsifié ; `test_verificateur_contredit.py` le démontre
+(5 corruptions contredites en statique, 2 seulement avec `--rejouer` ; le
+script marque ces dernières `NON TESTEE` au lieu de revendiquer une victoire).
 
-```bash
-python3 tests/gen_py_counts.py          # attendu : 0 divergence
-```
+Les hauteurs Parquet du contrat sont relues par un décodeur Thrift Compact
+sans dépendance, validé contre `polars` sur les 211 `.parquet` du dépôt
+(`valider_hauteur_parquet.py` : 211 égales, 0 fausse).
 
-`gen_py_rows.py` régénère la vérité terrain Python des lignes, et
-`cmp_py_rs_rows.py` la compare aux parquets Rust **sans passer par
-`rows_test.rs`** (seconde mesure indépendante du même contrat) :
+## 7. La couche de preuve Parquet (`tests/lecture_parquet.rs`)
 
-```bash
-python3 tests/gen_py_rows.py            # écrit tests/py_rows/ + manifest.json
-KUNAI_DUMP_OUT=$TMPDIR/py_rows_rs \
-  cargo run --release --quiet --example dump_rows
-python3 tests/cmp_py_rs_rows.py $TMPDIR/py_rows_rs   # attendu : 0 écart
-```
+Le dépôt possède un premier lecteur Parquet : polars. La question de la preuve
+est de savoir **ce que polars annonce est-il vrai dans les octets**. Le crate
+porte donc un SECOND lecteur, écrit depuis le format public, qui relit chaque
+fixture du manifeste sans parquet-rs ni polars, et confronte ce qu'il voit à
+ce que le pied de page déclare.
 
-`gen_json_digest.py` régénère le fixture `tests/report_json_digest.json` à
-partir du rapport JSON de référence (la convention de normalisation est figée
-dans sa docstring : seuls `generated_at`, `scan_ts` et `sample.file` deviennent
-des marqueurs, tout le reste reste intégral) :
+Tout part de deux briques sans dépendance, dans le même fichier :
 
-```bash
-python3 tests/gen_json_digest.py <rapport.json> --ecrire tests/report_json_digest.json
-```
+- un **SHA-256 pur Rust** (constantes FIPS recalculées à la compilation depuis
+  les racines carrées, validé contre les vecteurs FIPS et contre un flux long) ;
+- un **décodeur Thrift Compact** (`nukunai_thrift`, extrait en crate du même
+  bloc) qui lit le `FileMetaData` : schéma, groupes de lignes de colonnes,
+  encodages, offsets.
 
-## Contrat de divergence CLI (Nushell ↔ binaire Rust)
+### Ce que les 21 tests verrouillent
 
-Le 1:1 ci-dessus porte sur le **moteur**. La **surface CLI** des entrées nushell
-(`kunai_*.nu`) et celle du binaire ne coïncident pas : c'est un fait mesuré, consigné
-ligne par ligne, et non une approximation.
+- **framing** : en-tête de page sans longueur préfixée (V1), largeur d'index à
+  0 sur dictionnaire d'un seul élément, RLE hybride run + bit-pack, rendu
+  attendu ≠ rendu de ligne, décimale sans flottant ;
+- **pied et schéma** de la fixture de capture, refus d'un Parquet valide mais
+  sans signature `PAR1`, refus d'une page dictionnarisée sans dictionnaire ;
+- **pavage du corps** (`mod preuve_corps`) : le pied de page déclare les offsets
+  de chaque région ; le test reconstitue les régions, vérifie qu'elles se
+  suivent **sans trou ni recouvrement** dans l'ordre contractuel
+  (pages de chaque colonne, copie inline de sa `ColumnMetaData`, puis tous les
+  `ColumnIndex`, puis tous les `OffsetIndex`), et que la copie inline est
+  identique **octet à octet** à ce que le pied re-sérialise ;
+- **confrontation pied/page** : les offsets `data_page_offset` /
+  `dictionary_page_offset` lus dans le pied (positions capturées par span, pas
+  re-parcourues) doivent tomber exactement sur les en-têtes de page que la
+  marche en pages retrouve ;
+- **index** : l'`OffsetIndex` recopie la marche en pages, une entrée de
+  `ColumnIndex` par page, les encodages du pied recoupent les en-têtes de page,
+  et les compteurs `nb_valeurs` / `null_count` retombent sur le pied ;
+- **démolitions** : un trou non Thrift, une longueur d'index incorrecte, une
+  entrée d'index de défilement faust, et un `data_page_offset` déplacé
+  d'un octet (varint réencodé à taille constante, pour que seule la
+  confrontation rougisse, pas le framing).
 
-```bash
-# générer le contrat (relit readme_gt.json + l'aide réelle du binaire)
-python3 tests/gen_parite_rust_nu.py
+### Le corpus mesuré (`pavage_sur_toutes_les_fixtures_parquet_du_manifeste`)
 
-# le valider par un chemin indépendant : lecture statique (~20 s)
-python3 tests/check_parite_rust_nu.py
+Chaque fixture `.parquet` du manifeste est d'abord vérifiée par son sha256,
+puis son corps est repavé. Chiffres verrouillés par assertions :
 
-# en rejouant les 214 cas dans des bacs à sable reconstruits (~2 min)
-python3 tests/check_parite_rust_nu.py --rejouer
+| Fait | Valeur |
+|---|---|
+| fixtures `.parquet` du manifeste | **73** |
+| octets du corpus | **5 024 858** = 4 901 103 (corps pavé) + 122 879 (pieds) + 73 × 12 (magies `PAR1` et longueurs) |
+| colonnes | **635**, dont **561** dictionnarisées (une page de dictionnaire chacune) |
+| pages | **1 214** = 561 dictionnaire + **653** données V1 + 0 page V2 |
+| `total_uncompressed_size` | **21 461 900** = 21 418 887 (corps) + 43 013 (en-têtes) |
+| colonne « corps seuls » (sans en-têtes) | **0** — la tolérance ne peut pas masquer un décalage |
+| `nb_valeurs` + `null_count` des pages V1 retombant sur le pied | 635/635 |
 
-# prouver que le vérificateur CONTREDIT un contrat corrompu (7 injections)
-python3 tests/test_verificateur_contredit.py --rejouer
-```
+Verrous d'échelle : `(colonnes, pages, pages_dico, pages_v1) = (635, 1_214,
+561, 653)` ; `corps_seuls = 0` ; somme des poids = 21 461 900. Corrompre une
+taille, une page ou un offset du corpus fait rougir une assertion, jamais un
+compteur bricolé.
 
-État mesuré (`tests/parite_rust_nu.tsv`, 255 lignes, provenance du binaire consignée
-par sha256 dans l'en-tête du fichier) :
+### Le décodeur Thrift extrait (`thrift/`)
 
-| rôle | lignes | statuts mesurés |
-|---|---|---|
-| `cas` | 214 | 202 `absente`, 8 `equivalente`, 4 `hors_interface` |
-| `opt` | 22 | 11 `acceptee_sans_cas_gt`, 7 `absente`, 4 `equivalente` |
-| `ns` | 8 | 4 `absente`, 4 `hors_interface` |
-| `endpoint` | 2 | 1 `acceptee_sans_cas_gt`, 1 `manquante` |
-| `module` | 6 | 6 `hors_interface` |
-| `hors` | 2 | 2 `hors_perimetre` |
-| `rustopt` | 1 | 1 `supplement` (le `--opt=valeur` du Rust, absent des références) |
+Le décodeur est le second lecteur de tout l'effort de preuve : l'extraire en
+crate le rend réutilisable et sépare la question du FRAMING Thrift de celle du
+PAVAGE Parquet (proposition de la section 11 du `BRIEFING_QWEN_FLASH.md`).
 
-Le vérificateur ne reprend **aucune** ligne du générateur : il relit les `def main` des
-`.nu`, l'aide du binaire, les octets du dépôt et les règles de conversion, et recalcule
-statut, preuve, code de sortie, `attendu`, invitation et note de chaque ligne. Les deux
-implémentations peuvent se contredire ; quand elles le font, le contrat est en échec.
+- `nukunai_thrift` (crate `rust-version/thrift/`, **aucune dépendance**) :
+  `ThriftCompact`, `ChampThrift`, les 13 constantes de types et les méthodes de
+  lecture (`octet`, `varint`, `zigzag`, `i32_lu`, `i64_lu`, `chaine`,
+  `binaire`, `lire_champ`, `lire_liste`, `sauter`, `sauter_element`) ;
+- le piège documenté dans le crate : le booléen porte sa valeur dans l'en-tête
+  comme CHAMP d'un struct, mais paye un octet de payload comme ÉLÉMENT d'une
+  liste ; réutiliser `sauter` dans une liste de booléens décale silencieusement
+  tout le parent (le lecteur ne bronche pas : c'est le piège) ;
+- 3 tests unitaires (stop sur octet nul, varint zigzag de -1, struct imbriquée
+  restituant le contexte du parent).
 
-Limite **mesurée** du mode statique : il ne voit pas un `code_rust` falsifié ni une note
-citant un message que le binaire n'a jamais émis (la ligne reste structurellement légale).
-`test_verificateur_contredit.py` le démontre : 5 corruptions contredites en lecture
-statique, 2 seulement avec `--rejouer` — le script marque ces dernières `NON TESTEE` au
-lieu de revendiquer une victoire.
+## 8. Python : diagnostic uniquement
 
-Les hauteurs Parquet du contrat (`hauteurs=<produit>:<lignes>`) sont relues par un
-décodeur Thrift CompactProtocol sans dépendance, validé contre `polars` sur les 211
-`.parquet` du dépôt (`tests/valider_hauteur_parquet.py` : **211 égales, 0 fausse**).
-Ce décodeur vit dans le crate `rust-version/thrift/` du workspace (`nukunai_thrift`,
-extrait de `tests/lecture_parquet.rs`), sans aucune dépendance.
+Les scripts Python de `tests/` ne sont **jamais** la preuve elle-même : ils
+régénèrent, vérissent ou contredisent des fixtures que des tests Rust relisent.
+Le lecteur Parquet Python (`lecture_parquet.py`, croisé avec PyArrow par
+`test_lecture_parquet.py`) n'existe que pour que le manifeste puisse annoncer
+hauteur et schéma d'un Parquet sans dépendre de PyArrow au moment du test.
 
-## Artefacts à ne jamais versionner
+## 9. Artefacts à ne jamais versionner
 
 `target/`, `tests/py_rows/`, `scanresult*/`, tout parquet généré et tout
 binaire de diagnostic. Les tests écrivent leurs sorties dans un répertoire
