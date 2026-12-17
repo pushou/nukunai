@@ -22,7 +22,7 @@ moteur de détection de compromission `kunai_py/` : les 10 familles
 (`execve`, `file_create`, `connect`, `send_data`, `dns_query`, `kill`,
 `bpf_prog_load`, `mmap_exec`, `prctl`, `ioc`/MISP), la configuration à deux
 étages (socle `default` + profils par fonction), les rapports `.md` + `.json`
-et la ligne de commande `scan` / `to-parquet`.
+et la ligne de commande `scan` / `to-parquet` / `filter-events`.
 
 Le 1:1 porte sur la **sémantique**, y compris les choix contre-intuitifs
 (listes vides qui rendent `false`, propagation `null` de `not_legit`,
@@ -36,7 +36,7 @@ rust-version/
 ├── Cargo.toml              # workspace : [".", "thrift"]
 ├── src/
 │   ├── lib.rs              # pub mod cfg, engine, load, report, rules
-│   ├── main.rs             # binaire CLI (scan + to-parquet)
+│   ├── main.rs             # binaire CLI (scan + to-parquet + filter-events)
 │   ├── cfg.rs              # Config + allowlists (default + profils par fonction)
 │   ├── engine.rs           # MOTEUR : 10 familles (LazyFrame → LazyFrame)
 │   ├── load.rs             # chargement ndjson/parquet + helpers polars
@@ -56,6 +56,7 @@ cargo build --release
 ./target/release/nukunai_rust --help
 ./target/release/nukunai_rust -f connect -n 20 ../logs/ngsoti/<hash>/kunai.jsonl
 ./target/release/nukunai_rust to-parquet <fichier.jsonl.gz> [--output out.parquet]
+./target/release/nukunai_rust filter-events <fichier> -e <ids[,ids]> [--save]
 ```
 
 Aucune dépendance n'est requise pour le crate `thrift/` : il se construit et se
@@ -89,7 +90,7 @@ invalide) ; ensuite ~30 s.
 | `tests/report_test.rs` (4) | contenu du rapport : 10 familles ordonnées, compteurs markdown = hauteurs, JSON parseable |
 | `tests/report_truth_test.rs` (3) | **vérité terrain du rapport** : `.md` octet par octet, `.json` intégral, SHA-256 pur Rust (sans dépendance) recalculé et égal au digest versionné |
 | `tests/rules_test.rs` (22) | prédicats et cas limites sensibles : `::ffff:172.16.`, NTP 123, listes vides, ports inhabituels |
-| `tests/cli_test.rs` (8) | contrat CLI : codes de sortie (2 comme argparse), badge honnête, flags sans effet acceptés |
+| `tests/cli_test.rs` (17) | contrat CLI : codes de sortie (2 comme argparse), badge honnête, flags sans effet acceptés, et la sous-commande `filter-events` (nom de sortie, `-e 0`, id non numérique) |
 | `tests/load_test.rs` (2) | dépliage `data`/`info` du ndjson et détection gzip d'un `.jsonl.gz` |
 | `tests/lecture_parquet.rs` (21) | **le second lecteur Parquet** : SHA-256 FIPS, décodage des pages, pavage du corps, démolitions (section 7) |
 | `nukunai_thrift` (3) | le décodeur Thrift Compact extrait en crate : stop, zigzag, struct imbriquée |
@@ -151,8 +152,8 @@ donc n'est **pas** comparable. Ce qui est comparable et asserté, c'est
 
 La surface CLI des entrées nushell (`kunai_*.nu`) et celle du binaire ne
 coïncident pas : fait **mesuré**, consigné ligne par ligne dans
-`tests/parite_rust_nu.tsv` (255 lignes de contrat + en-tête : 214 cas, 22 opt,
-8 ns, 2 endpoint, 6 module, 2 hors, 1 rustopt), provenance du binaire consignée
+`tests/parite_rust_nu.tsv` (257 lignes de contrat + en-tête : 214 cas, 22 opt,
+8 ns, 3 endpoint, 6 module, 2 hors, 2 rustopt), provenance du binaire consignée
 par sha256 dans l'en-tête du fichier.
 
 ```bash

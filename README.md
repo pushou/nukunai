@@ -45,6 +45,7 @@ cargo build --release
 ./target/release/nukunai_rust --help
 ./target/release/nukunai_rust -f connect -n 20 <fichier.parquet|.jsonl|.jsonl.gz>
 ./target/release/nukunai_rust to-parquet <fichier.jsonl.gz> [--output out.parquet]
+./target/release/nukunai_rust filter-events <fichier> -e <ids[,ids]> [--save]
 ```
 
 Le crate `thrift/` (décodeur Thrift Compact, sans dépendance) se construit et se
@@ -80,7 +81,7 @@ rust-version/
 ├── README.md               # état du portage + preuves (détaillé)
 ├── src/
 │   ├── lib.rs              # pub mod cfg, engine, load, report, rules
-│   ├── main.rs             # binaire CLI (scan + to-parquet)
+│   ├── main.rs             # binaire CLI (scan + to-parquet + filter-events)
 │   ├── cfg.rs              # Config + allowlists (default + profils par fonction)
 │   ├── engine.rs           # MOTEUR : 10 familles (LazyFrame → LazyFrame)
 │   ├── load.rs             # chargement ndjson/parquet + helpers polars
@@ -95,7 +96,7 @@ rust-version/
 ## Documentation détaillée
 
 - [`rust-version/GUIDE.rust`](rust-version/GUIDE.rust) — manuel d'usage : options
-  du scan, sous-commande `to-parquet`, les 10 familles, configuration (profils,
+  du scan, sous-commandes `to-parquet` et `filter-events`, les 10 familles, configuration (profils,
   `__append__`, variables `KUNAI_*`), lecture des fichiers/registre, emplacements
   et noms des rapports, codes de sortie, exemples de validation, récap des pièges.
 - [`rust-version/README.md`](rust-version/README.md) — état du portage :

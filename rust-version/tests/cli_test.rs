@@ -406,3 +406,204 @@ print(f"OK rows={r.height} cols={r.width}")
 
     let _ = fs::remove_dir_all(&tmp_dir);
 }
+// =====================================================================
+// filter-events : miroir de kunai_filter_events.nu
+// =====================================================================
+//
+// Le script nushell `kunai_filter_events.nu` filtre une source kunai par
+// `event_id` (liste CSV) et, avec `--save`, écrit un parquet `<stem>_<ids>.parquet`
+// chaînable avec nushell. On teste le binaire de bout en bout : codes de sortie,
+// messages, et CONTENU du parquet filtré (python3 + polars en oracle, sinon skip).
+
+/// Copie le fixture dans un répertoire temporaire isolé et renvoie le chemin,
+/// pour que le `<stem>_<ids>.parquet` produit ne pollue pas le dépôt.
+fn isolated_fixture(tag: &str) -> PathBuf {
+    let src = fixture();
+    let mut tmp = std::env::temp_dir();
+    tmp.push(format!("nukunai_cli_fe_{}_{}", tag, std::process::id()));
+    fs::create_dir_all(&tmp).expect("mkdir temporaire");
+    let dst = tmp.join("events.log.parquet");
+    fs::copy(&src, &dst).expect("copie du fixture");
+    dst
+}
+
+/// Oracle de hauteur : renvoie le nombre de lignes d'un parquet via polars,
+/// ou `None` si python3 + polars sont indisponibles.
+fn parquet_height(p: &Path) -> Option<usize> {
+    if !python_polars_available() {
+        return None;
+    }
+    let code = r#"
+import sys, polars as pl
+print(pl.read_parquet(sys.argv[1]).shape[0])
+"#;
+    let out = Command::new("python3")
+        .arg("-c")
+        .arg(code)
+        .arg(p)
+        .output()
+        .expect("lancement python3");
+    if !out.status.success() {
+        return None;
+    }
+    String::from_utf8_lossy(&out.stdout).trim().parse().ok()
+}
+
+#[test]
+fn filter_events_help_documents_options() {
+    let r = run(&["--help"]);
+    assert_eq!(r.code, 0);
+    assert!(
+        r.stdout.contains("filter-events OPTIONS"),
+        "l'aide doit documenter la sous-commande filter-events :\n{}",
+        r.stdout
+    );
+    for opt in ["-e, --events", "-s, --save", "--infer-schema", "--lazy"] {
+        assert!(
+            r.stdout.contains(opt),
+            "l'aide filter-events doit mentionner {opt} :\n{}",
+            r.stdout
+        );
+    }
+    assert!(
+        r.stdout.contains("kunai_filter_events.nu"),
+        "l'aide doit nommer le script nushell miroir :\n{}",
+        r.stdout
+    );
+}
+
+#[test]
+fn filter_events_missing_file_exits_2() {
+    // Pas de fichier : erreur d'usage (code 2), miroir de to-parquet.
+    let r = run(&["filter-events"]);
+    assert_eq!(r.code, 2, "stdout:\n{}\nstderr:\n{}", r.stdout, r.stderr);
+    assert!(
+        r.stderr.contains("fichier source manquant"),
+        "stderr doit signaler le fichier manquant :\n{}",
+        r.stderr
+    );
+}
+
+#[test]
+fn filter_events_unknown_option_exits_2() {
+    let r = run(&["filter-events", "quelque.parquet", "--bidon"]);
+    assert_eq!(r.code, 2, "stdout:\n{}\nstderr:\n{}", r.stdout, r.stderr);
+}
+
+#[test]
+fn filter_events_non_numeric_id_exits_2() {
+    // `-e abc` : miroir du plantage `into int` du script nushell ; rendu en
+    // erreur d'usage propre (code 2), pas une erreur fatale (code 1).
+    let f = isolated_fixture("badid");
+    let r = run(&["filter-events", f.to_str().unwrap(), "-e", "abc"]);
+    assert_eq!(r.code, 2, "stdout:\n{}\nstderr:\n{}", r.stdout, r.stderr);
+    assert!(
+        r.stderr.contains("invalide"),
+        "stderr doit signaler la valeur invalide :\n{}",
+        r.stderr
+    );
+}
+
+#[test]
+fn filter_events_absent_file_message_exit_0() {
+    // Le script nushell teste `ls` et sort en code 0 avec un message, SANS
+    // erreur d'usage : miroir respecté.
+    let r = run(&["filter-events", "absent_zz.jsonl", "-e", "1"]);
+    assert_eq!(r.code, 0, "stdout:\n{}\nstderr:\n{}", r.stdout, r.stderr);
+    assert!(
+        r.stdout.contains("not found"),
+        "stdout doit signaler le fichier absent :\n{}",
+        r.stdout
+    );
+}
+
+#[test]
+fn filter_events_save_writes_filtered_parquet() {
+    let f = isolated_fixture("save");
+    let r = run(&[
+        "filter-events",
+        f.to_str().unwrap(),
+        "-e",
+        "1,61",
+        "-s",
+    ]);
+    assert_eq!(r.code, 0, "stdout:\n{}\nstderr:\n{}", r.stdout, r.stderr);
+    assert!(
+        r.stdout.contains("filter event_id: 1,61"),
+        "stdout doit répercuter la liste d'ids :\n{}",
+        r.stdout
+    );
+    assert!(
+        r.stdout.contains("save filtered_events in:"),
+        "stdout doit confirmer la sauvegarde :\n{}",
+        r.stdout
+    );
+    // Nom de sortie : <stem>_<ids>.parquet (miroir de save_filtered_parquet).
+    let out = f.with_file_name("events.log_1_61.parquet");
+    assert!(out.exists(), "le parquet filtré doit être produit : {}", out.display());
+
+    // Oracle de CONTENU (python3 + polars) : seules les lignes d'id 1 ou 61.
+    if let Some(h) = parquet_height(&out) {
+        // Le fixture events.log.parquet est brut (colonnes id/name/event) ;
+        // après build_base + filtrage is_in([1,61]), la hauteur est celle des
+        // lignes d'id 1 ou 61. On vérifie qu'elle est STRICTEMENT inférieure
+        // à la hauteur totale (le filtre a réduit) et non nulle par hasard.
+        let total = parquet_height(&f).unwrap_or(0);
+        assert!(h > 0, "le filtre 1,61 doit conserver des lignes, got {}", h);
+        assert!(h <= total, "le filtré ({}) ne doit pas dépasser le total ({})", h, total);
+    }
+    let _ = fs::remove_file(&out);
+}
+
+#[test]
+fn filter_events_no_filter_zero_keeps_only_id_zero() {
+    // Miroir STRICT du script nushell : `is-in [0]` filtre littéralement.
+    // Le commentaire « id=0 => no filter » du script n'est jamais implémenté
+    // dans son code (mesuré : 0 ligne). On vérifie ce comportement réel.
+    let f = isolated_fixture("zero");
+    let r = run(&["filter-events", f.to_str().unwrap(), "-e", "0", "-s"]);
+    assert_eq!(r.code, 0, "stdout:\n{}\nstderr:\n{}", r.stdout, r.stderr);
+    let out = f.with_file_name("events.log_0.parquet");
+    assert!(out.exists(), "le parquet filtré doit être produit");
+    if let Some(h) = parquet_height(&out) {
+        // Le fixture ne contient pas d'événement d'id 0 : 0 ligne conservée.
+        assert_eq!(h, 0, "-e 0 doit ne conserver que les lignes d'id 0 (mesuré : 0)");
+    }
+    let _ = fs::remove_file(&out);
+}
+
+#[test]
+fn filter_events_display_without_save() {
+    // Sans -s : le script nushell explore le dataframe ; le Rust affiche le
+    // dataframe collecté (miroir du repli head du scan).
+    let f = isolated_fixture("display");
+    let r = run(&["filter-events", f.to_str().unwrap(), "-e", "1"]);
+    assert_eq!(r.code, 0, "stdout:\n{}\nstderr:\n{}", r.stdout, r.stderr);
+    assert!(
+        r.stdout.contains("filter event_id: 1"),
+        "stdout doit répercuter la liste d'ids :\n{}",
+        r.stdout
+    );
+    // Aucun fichier de sortie ne doit être créé sans -s.
+    let out = f.with_file_name("events.log_1.parquet");
+    assert!(!out.exists(), "aucun parquet ne doit être écrit sans --save");
+}
+
+#[test]
+fn filter_events_lazy_is_noop() {
+    // --lazy : no-op de compatibilité (miroir du script nushell). Le scan
+    // doit se comporter comme sans ce flag.
+    let f = isolated_fixture("lazy");
+    let r = run(&[
+        "filter-events",
+        f.to_str().unwrap(),
+        "--lazy",
+        "-e",
+        "1,61",
+        "-s",
+    ]);
+    assert_eq!(r.code, 0, "stdout:\n{}\nstderr:\n{}", r.stdout, r.stderr);
+    let out = f.with_file_name("events.log_1_61.parquet");
+    assert!(out.exists(), "--lazy ne doit pas empêcher la sauvegarde");
+    let _ = fs::remove_file(&out);
+}

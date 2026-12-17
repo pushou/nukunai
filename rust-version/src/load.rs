@@ -191,6 +191,15 @@ pub fn is_in_df_u16(col_name: &str, values: &[u16]) -> Expr {
         .is_in(lit(Series::new(PlSmallStr::EMPTY, vals)).implode(true), false)
 }
 
+/// `is_in_df` pour des `event_id` en i64 : la colonne `event_info_id` issue de
+/// `build_base` (unnest de `event.id`) est de dtype Int64. Miroir de
+/// `is_in_df_u16` avec le bon dtype (series i64, pas strings).
+pub fn is_in_df_i64(col_name: &str, values: &[i64]) -> Expr {
+    let vals: Vec<i64> = values.to_vec();
+    col(col_name)
+        .is_in(lit(Series::new(PlSmallStr::EMPTY, vals)).implode(true), false)
+}
+
 /// `starts_with_any(col, prefixes)` : regex ancrée `^(p1|p2|...)` échappée.
 /// Une allowlist VIDE ne doit jamais matcher -> lit(false).
 pub fn starts_with_any(col_name: &str, prefixes: &[String]) -> Expr {

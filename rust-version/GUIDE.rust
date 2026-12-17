@@ -29,15 +29,17 @@ moins un chemin explicite évite toute ambiguïté.
 
 ---
 
-## 2. Les deux sous-commandes
+## 2. Les trois sous-commandes
 
 ```
 nukunai_rust [OPTIONS] [FILES...]          # scanner
 nukunai_rust to-parquet [OPTIONS] <FILE>   # convertir ndjson -> parquet
+nukunai_rust filter-events <FILE> -e <ids> # filtrer par event_id
 ```
 
-`to-parquet` est un sous-programme : il doit être le **premier argument**. Tout
-le reste du guide concerne le scan ; la conversion est décrite en §8.
+`to-parquet` et `filter-events` sont des sous-programmes : ils doivent être le
+**premier argument**. Tout le reste du guide concerne le scan ; la conversion est
+décrite en §8 et le filtrage en §8 bis.
 
 ---
 
@@ -257,13 +259,59 @@ lui, n'est pas configurable (§5.2).
 
 ---
 
+## 8 bis. Filtrer : `filter-events`
+
+Sous-programme miroir de `kunai_filter_events.nu` : conserve les événements
+kunai dont l'`event_id` figure dans une liste, sur une source déjà au format
+kunai (`.parquet`, `.gz`, `.jsonl`, `.ndjson`, `.log`).
+
+```sh
+./target/release/nukunai_rust filter-events [OPTIONS] <FILE> -e <ids>
+```
+
+| Option | Valeur par défaut | Rôle |
+|---|---|---|
+| `-e, --events <ids>` | `1` | Liste CSV d'`event_id` à conserver (ex. `1,61`). |
+| `--infer-schema <N>` | `200000` | Lignes d'inférence du schéma (ndjson). |
+| `-s, --save` | (afficher) | Écrit le parquet filtré au lieu d'afficher. |
+| `--lazy` | (no-op) | Accepté pour compatibilité, sans effet. |
+
+- **Filtrage** : après dépliage (`build_base`), la colonne `event_info_id`
+  porte l'`event_id` ; on conserve les lignes dont l'id figure dans la liste
+  (`is_in`, miroir de `polars is-in`).
+- **`-e 0`** : le script nushell commente « id=0 => no filter » mais son code
+  filtre **littéralement** (`is-in [0]`), donc `-e 0` ne conserve que les
+  lignes d'id 0 (mesuré : 0 ligne). Le port Rust reproduit ce comportement
+  réel, pas le commentaire.
+- **Nom de sortie (`--save`)** : `<stem>_<ids>.parquet` — le `<stem>` de la
+  source (sans extension) et les ids jointes par `_` (miroir exact de
+  `save_filtered_parquet`). Ce fichier est un parquet kunai standard, donc
+  **chaînable avec nushell** :
+
+  ```nu
+  # afficher le parquet filtré
+  polars open events.log_1_61.parquet | polars collect | polars into-nu
+
+  # ou le resoumettre au scan Rust
+  nukunai_rust -f execve events.log_1_61.parquet
+  ```
+
+- **Sans `-s`** : le script nushell explore le dataframe ; le Rust affiche le
+  dataframe collecté (miroir du repli `head` du scan).
+- Un fichier source introuvable affiche `file … not found` et sort en **succès**
+  (miroir du script, qui teste `ls` et sort en code 0).
+- Une valeur non numérique pour `-e` est une erreur d'**usage** (code 2), là où
+  le script nushell plante sur `into int`.
+
+---
+
 ## 9. Codes de sortie
 
 | Code | Signification |
 |---|---|
-| `0` | Succès (scan ou conversion, y compris « fichier not found » de `to-parquet`). |
+| `0` | Succès (scan, conversion ou filtrage, y compris « fichier not found » de `to-parquet` et `filter-events`). |
 | `1` | Erreur fatale : I/O, polars, **famille inconnue**, gzip corrompu en écriture, etc. Le message est préfixé `erreur:`. |
-| `2` | Erreur d'**usage** de la CLI (option inconnue, valeur manquante ou invalide). Miroir d'`argparse` : stderr + code 2. |
+| `2` | Erreur d'**usage** de la CLI (option inconnue, valeur manquante ou invalide, `-e` non numérique). Miroir d'`argparse` : stderr + code 2. |
 
 Une famille inconnue et une erreur de polars sortent donc toutes deux en `1`,
 mais pour des causes distinctes ; seul un problème de ligne de commande sort en `2`.
@@ -309,3 +357,5 @@ cargo run --release --quiet --example gen_report
   s'y ajouter.
 - Sans argument, on scanne les **2 plus récents** du registre (chemin
   machine-spécifique), pas un fichier « évident ».
+- `filter-events -e 0` ne veut **pas** dire « pas de filtre » : le script
+  nushell filtre littéralement (`is-in [0]`), donc 0 ligne conservée (§8 bis).

@@ -76,12 +76,15 @@ fn run() -> Result<()> {
     if argv.first().map(|s| s.as_str()) == Some("to-parquet") {
         return to_parquet_main(&argv[1..]);
     }
+    if argv.first().map(|s| s.as_str()) == Some("filter-events") {
+        return filter_events_main(&argv[1..]);
+    }
     scan_main(&argv)
 }
 
 fn help_text() -> String {
     "nukunai_rust — détection de compromission kunai (port Rust du pipeline Python)\n\n\
-     USAGE: nukunai_rust [OPTIONS] [FILES...]\n       nukunai_rust to-parquet [OPTIONS] <FILE>\n\n\
+     USAGE: nukunai_rust [OPTIONS] [FILES...]\n       nukunai_rust to-parquet [OPTIONS] <FILE>\n       nukunai_rust filter-events [OPTIONS] <FILE>\n\n\
      OPTIONS:\n\
          -f, --family <famille>   all (défaut) ou une seule famille\n\
          -n, --num <N>            lignes affichées par famille [défaut: 20]\n\
@@ -100,6 +103,17 @@ fn help_text() -> String {
          --force-convert          SANS EFFET ici : pas de cycle conversion/cache\n\
          --cache-dir <dir>        SANS EFFET ici : pas de cycle conversion/cache\n\
          -h, --help               afficher cette aide\n\n\
+     filter-events OPTIONS (miroir de kunai_filter_events.nu):\n\
+         <FILE>                   source kunai (parquet, gz, jsonl, ndjson, log)\n\
+         -e, --events <ids>       liste CSV d'event_id à conserver [défaut: 1]\n\
+                                  (miroir strict de kunai_filter_events.nu :\n\
+                                  `is-in` filtre littéralement, `-e 0` ne\n\
+                                  conserve que les lignes d'id 0)\n\
+         --infer-schema <N>       lignes d'inférence du schéma [défaut: 200000]\n\
+         -s, --save               écrit le parquet filtré au lieu d'afficher ;\n\
+                                  nom de sortie <stem>_<ids>.parquet (chaînable\n\
+                                  avec nushell : `polars open` ou `nukunai_rust -f ...`)\n\
+         --lazy                   SANS EFFET ici : no-op de compatibilité\n\n\
      Nom de sortie du scan : non configurable, dérivé des compteurs\n\
      (nukunai_connect1_send_data1427.md) dans scanresult<horodatage>/,\n\
      comme dans le Python. `-o, --output` ne s'applique qu'à to-parquet.\n\n\
@@ -516,6 +530,187 @@ fn default_output(eventslog: &Path) -> String {
     } else {
         format!("{}.parquet", eventslog.to_string_lossy())
     }
+}
+
+// =====================================================================
+// filter-events : miroir de kunai_filter_events.nu
+// =====================================================================
+
+/// Arguments de la sous-commande `filter-events`.
+///
+/// Miroir de `def main` de `kunai_filter_events.nu` :
+///   - `<FILE>`            : la source kunai (parquet, gz, jsonl, ndjson, log)
+///   - `-e/--events <ids>` : liste CSV d'`event_id` à conserver (défaut `1`,
+///                            c.-à-d. execve). Miroir strict du script nushell :
+///                            `is-in $events_list` filtre littéralement, donc
+///                            `-e 0` ne conserve que les lignes d'id 0 (le
+///                            commentaire « id=0 => no filter » du script n'est
+///                            JAMAIS implémenté dans son code, mesuré : 0 ligne).
+///   - `--infer-schema <N>`: lignes d'inférence du schéma (défaut 200000)
+///   - `-s/--save`         : écrit le parquet filtré au lieu d'afficher
+///   - `--lazy`            : accepté pour compat (no-op : le Rust lit en direct)
+///
+/// Sémantique de filtrage (identique au script nushell) : après dépliage
+/// (`build_base`), la colonne `event_info_id` porte l'`event_id` ; on conserve
+/// les lignes dont l'id figure dans la liste. Le mode `--save` écrit
+/// `<stem>_<ids>.parquet` (miroir de `save_filtered_parquet`) : ce fichier est
+/// un parquet kunai standard, donc chaînable avec nushell (`polars open`,
+/// `nukunai_rust -f <famille> ...`) pour affichage ou analyse ultérieure.
+struct FilterArgs {
+    file: String,
+    events_id: String,
+    infer_schema: usize,
+    save: bool,
+}
+
+fn filter_events_main(argv: &[String]) -> Result<()> {
+    let mut a = FilterArgs {
+        file: String::new(),
+        events_id: "1".to_string(),
+        infer_schema: 200_000,
+        save: false,
+    };
+    let mut it = argv.iter().peekable();
+    while let Some(arg) = it.next() {
+        let next = |it: &mut std::iter::Peekable<std::slice::Iter<String>>| -> Result<String> {
+            it.next()
+                .cloned()
+                .ok_or_else(|| UsageError("option sans valeur".to_string()).into())
+        };
+        match arg.as_str() {
+            "-e" | "--events" => a.events_id = next(&mut it)?,
+            "--infer-schema" => a.infer_schema = parse_opt_int(&next(&mut it)?, "--infer-schema")?,
+            "-s" | "--save" => a.save = true,
+            // `--lazy` : no-op de compatibilité (miroir du script nushell).
+            "--lazy" => {}
+            other if other.starts_with("-e") && other != "-e" => {
+                a.events_id = other.trim_start_matches("-e").to_string()
+            }
+            other if other.starts_with("--events=") => {
+                a.events_id = other.trim_start_matches("--events=").to_string()
+            }
+            other if other.starts_with("--infer-schema=") => {
+                a.infer_schema =
+                    parse_opt_int(other.trim_start_matches("--infer-schema="), "--infer-schema")?
+            }
+            other if other.starts_with('-') && other != "-" => {
+                return Err(
+                    UsageError(format!("option inconnue: {other} (voir --help)")).into(),
+                );
+            }
+            _ if a.file.is_empty() => a.file = arg.clone(),
+            _ => {
+                return Err(UsageError(format!("trop d'arguments: {arg}")).into());
+            }
+        }
+    }
+    if a.file.is_empty() {
+        return Err(UsageError(
+            "fichier source manquant (usage: filter-events <FILE> -e <ids> [OPTIONS])".to_string(),
+        )
+        .into());
+    }
+
+    let src = Path::new(&a.file);
+    // Le script nushell teste la présence du fichier (`try { ls } catch`) et
+    // sort en code 0 avec un message, SANS erreur d'usage.
+    if !src.exists() {
+        println!("file {} not found", src.display());
+        return Ok(());
+    }
+
+    // Liste d'ids : miroir de `$events_id | split row "," | each into int`.
+    // Le script nushell commente « `id=0` => pas de filtre » mais son code
+    // filtre LITTÉRALEMENT (`is-in [0]`) : on reproduit le code, pas le
+    // commentaire. `-e 0` ne conserve donc que les lignes d'id 0 (mesuré : 0
+    // ligne sur les fixtures). Une liste vide (ex. `-e ""`) n'applique aucun
+    // filtre : le dataframe est rendu tel quel.
+    let ids = parse_event_ids(&a.events_id)?;
+    println!("filter event_id: {}", a.events_id);
+
+    let base = anyhow::Context::with_context(load::load_base(src, a.infer_schema, false, None), || {
+        format!("lecture de {}", src.display())
+    })?;
+
+    // Filtrage sur `event_info_id` (colonne produite par build_base : rename
+    // event -> event_info puis unnest avec séparateur "_"). Idempotent si la
+    // source est déjà un parquet aplati (build_base saute les unnests absents).
+    // `is_in_df_i64` : dtype Int64 de la colonne event_info_id (event.id).
+    let filtered = if ids.is_empty() {
+        base
+    } else {
+        base.filter(load::is_in_df_i64("event_info_id", &ids))
+    };
+
+    if a.save {
+        let out = filtered_output_path(src, &a.events_id)?;
+        save_parquet(&filtered, &out)?;
+        println!("save filtered_events in: {}", out.display());
+        // Le script nushell vérifie la présence du fichier écrit (exit 10 en
+        // cas d'échec) ; on laisse l'erreur I/O remonter en code 1 (miroir
+        // du `?` Rust) et confirme la présence par le message ci-dessus.
+        Ok(())
+    } else {
+        // Sans --save : le script nushell explore le dataframe. Pas d'équivalent
+        // TUI de `explore` en Polars Rust ; on affiche le dataframe collecté
+        // (miroir du repli head du scan).
+        let df = anyhow::Context::with_context(filtered.collect(), || {
+            format!("collect filtré de {}", src.display())
+        })?;
+        println!("{}", df);
+        Ok(())
+    }
+}
+
+/// `split row "," | each into int` : convertit la liste CSV d'ids en `Vec<i64>`
+/// (dtype de la colonne `event_info_id`). Les éléments vides sont ignorés.
+/// Une valeur non numérique est une ERREUR D'USAGE (code 2, miroir argparse :
+/// le script nushell plante sur `into int`, ici on rend un message propre).
+fn parse_event_ids(csv: &str) -> Result<Vec<i64>> {
+    let mut out = Vec::new();
+    for part in csv.split(',') {
+        let p = part.trim();
+        if p.is_empty() {
+            continue;
+        }
+        // `into int` du script nushell accepte les entiers ; parse::<i64>
+        // valide et conserve la valeur numérique.
+        match p.parse::<i64>() {
+            Ok(n) => out.push(n),
+            Err(e) => {
+                return Err(
+                    UsageError(format!("valeur invalide pour -e/--events: {e}")).into(),
+                )
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// `save_filtered_parquet` : construit `<stem>_<ids>.parquet` à partir du
+/// `<stem>` de la source (sans extension) et des ids (virgules -> underscores).
+/// Miroir exact : `let events_chunks = "_" + ($events_id | str replace --all "," "_") + "."`.
+fn filtered_output_path(src: &Path, events_id: &str) -> Result<PathBuf> {
+    let stem = src
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| UsageError("nom de fichier non UTF-8".to_string()))?;
+    let chunks = events_id.replace(',', "_");
+    Ok(src.with_file_name(format!("{stem}_{chunks}.parquet")))
+}
+
+/// Écrit un LazyFrame en parquet (collect + ParquetWriter), comme
+/// `save_into_parquet` en mode lazy : le dataframe filtré est petit, on
+/// matérialise directement.
+fn save_parquet(lf: &LazyFrame, out: &Path) -> Result<()> {
+    let mut df = lf
+        .clone()
+        .collect()
+        .map_err(|e| anyhow::anyhow!("collect de {}: {e}", out.display()))?;
+    let mut f = fs::File::create(out).with_context(|| format!("création de {}", out.display()))?;
+    let w = ParquetWriter::new(&mut f);
+    w.finish(&mut df)?;
+    Ok(())
 }
 
 fn unzip_gz(src: &Path, dst: &Path) -> Result<()> {

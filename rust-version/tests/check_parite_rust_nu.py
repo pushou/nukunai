@@ -76,8 +76,8 @@ COLONNES = ["script", "role", "invocation", "option", "statut", "preuve",
 # reverifiee ; la parite d'ensemble (tous les .nu presents) aussi.
 PERIMETRE = {
     "kunai_to_parquet.nu": "to-parquet",
+    "kunai_filter_events.nu": "filter-events",
     "kunai_detect_compromise.nu": "SCAN",
-    "kunai_filter_events.nu": "",
     "kunai_to_flatten_parquet.nu": "",
     "kunai_queries.nu": "",
     "kunai_events_analysis.nu": "",

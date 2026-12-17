@@ -55,6 +55,7 @@ DEFAULT_BIN = BASE / "rust-version" / "target" / "release" / "nukunai_rust"
 #   "SCAN"     l'invocation nue `nukunai_rust [OPTIONS] [FILES...]` : aucun
 #              jeton, mais c'est un endpoint annonce par --help.
 #   "to-parquet" endpoint nomme du binaire (verifie contre l'aide reelle).
+#   "filter-events" idem : endpoint nomme du binaire, verifie contre l'aide.
 #   ""         entree nushell (`def main` present) SANS endpoint dans le
 #              binaire : la capacite n'existe pas cote Rust, ecart consigne.
 #   MODULE     pas de `def main` : bibliotheque `source`-ee par d'autres, donc
@@ -62,9 +63,9 @@ DEFAULT_BIN = BASE / "rust-version" / "target" / "release" / "nukunai_rust"
 PERIMETRE = {
     # --- entrees nushell couvertes par un endpoint du binaire --------------
     "kunai_to_parquet.nu": "to-parquet",
+    "kunai_filter_events.nu": "filter-events",
     "kunai_detect_compromise.nu": "SCAN",
     # --- entrees nushell sans endpoint Rust --------------------------------
-    "kunai_filter_events.nu": "",
     "kunai_to_flatten_parquet.nu": "",
     "kunai_queries.nu": "",
     "kunai_events_analysis.nu": "",
