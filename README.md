@@ -44,6 +44,7 @@ cd rust-version
 cargo build --release
 ./target/release/nukunai_rust --help
 ./target/release/nukunai_rust -f connect -n 20 <fichier.parquet|.jsonl|.jsonl.gz>
+./target/release/nukunai_rust -f all -n 20000 -e 1,61 <fichier>   # filtre d'entrée par event_id (supplément Rust)
 ./target/release/nukunai_rust to-parquet <fichier.jsonl.gz> [--output out.parquet]
 ./target/release/nukunai_rust filter-events <fichier> -e <ids[,ids]> [--save]
 ```

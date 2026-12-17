@@ -74,8 +74,8 @@
 #   regles_conversion.tsv e9b935e22ece8efa9d9bac2b1dfa4c72d3829d9381a6537a9d6f3b41da16a2db
 #   gen_readme_gt.sh 94245041245e98e42f2852b1e806bfd43e8fcffe98f5a0cbf8056e87cd42dccc
 #   gen_parite_rust_nu.py c6bb4516ad4c250c8aa7add808e7810c5c458799357b08738e02cc53d284287f
-#   binaire f6999d31e5b7644b74dd48191f6b84299f3729291d3eb07aefd482acac998e53
-#   genere le 2026-12-17T17:55:22+01:00
+#   binaire 4713a31f112ce70e9c6c06c15d4650bfd2e25e0cdf4d18baad4bf305453eb3b9
+#   genere le 2026-12-17T18:46:29+01:00
 script	role	invocation	option	statut	preuve	attendu	code_rust	cle	notes
 kunai_events_analysis.nu	cas	events-analysis sources/15e67237cfda7a9b6cd6d27af76b315c79ad65daeec127f84128904b8c7757dd/kunai.jsonl.gz	-	absente	rust_mesure_rejet_sous_commande	contrat=multiset rows=15 sha256_multiset=a71f92a5f6298fdea051a3192d05a8116cdbd9e593da296c0fdcac6d41261562 code_sortie=0	0	events_analysis@@15e67237cfda7a9b6cd6d27af76b315c79ad65daeec127f84128904b8c7757dd@@kunai.jsonl.gz	le jeton 'events-analysis' n'est pas un endpoint du binaire : il est traite comme un chemin de fichier ; premier message mesure : [36m🔍 Compromise detection — 2 files[0m
 kunai_events_analysis.nu	cas	events-analysis sources/15e67237cfda7a9b6cd6d27af76b315c79ad65daeec127f84128904b8c7757dd/kunai.jsonl.parquet	-	absente	rust_mesure_rejet_sous_commande	contrat=multiset rows=15 sha256_multiset=a71f92a5f6298fdea051a3192d05a8116cdbd9e593da296c0fdcac6d41261562 code_sortie=0	0	events_analysis@@15e67237cfda7a9b6cd6d27af76b315c79ad65daeec127f84128904b8c7757dd@@kunai.jsonl.parquet	le jeton 'events-analysis' n'est pas un endpoint du binaire : il est traite comme un chemin de fichier ; premier message mesure : [36m🔍 Compromise detection — 2 files[0m

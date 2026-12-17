@@ -88,6 +88,10 @@ fn help_text() -> String {
      OPTIONS:\n\
          -f, --family <famille>   all (défaut) ou une seule famille\n\
          -n, --num <N>            lignes affichées par famille [défaut: 20]\n\
+         -e, --events <ids>       ne conserver que ces event_id (CSV, ex. 1,61) ;\n\
+                                  supplément Rust (le scan nushell n'a pas cette\n\
+                                  option) ; vide = aucun filtre, `-e 0` filtre\n\
+                                  littéralement (idem filter-events)\n\
          -p, --profile <csv>      fonctions local_cfg actives: 'dns,network' [défaut: all]\n\
          -N, --no-noise           supprime le bruit système bénin\n\
          -I, --ioc <fichier>      IOC MISP (JSONL) pour la famille ioc [défaut: misp.iocs]\n\
@@ -136,6 +140,7 @@ struct ScanArgs {
     files: Vec<String>,
     family: String,
     num: usize,
+    events: String,
     profile: String,
     no_noise: bool,
     ioc: String,
@@ -151,6 +156,7 @@ fn parse_scan_args(argv: &[String]) -> Result<ScanArgs> {
         files: Vec::new(),
         family: "all".to_string(),
         num: 20,
+        events: String::new(),
         profile: String::new(),
         no_noise: false,
         ioc: "misp.iocs".to_string(),
@@ -170,6 +176,16 @@ fn parse_scan_args(argv: &[String]) -> Result<ScanArgs> {
         match arg.as_str() {
             "-f" | "--family" => a.family = next(&mut it)?,
             "-n" | "--num" => a.num = parse_opt_int(&next(&mut it)?, "--num")?,
+            "-e" | "--events" => a.events = next(&mut it)?,
+            other if other.starts_with("-e") && other != "-e" && !other.starts_with("--") => {
+                // Forme courte collée : `-e1,61`. NB : la garde `!starts_with("--")`
+                // évite de confondre avec `--...` (l'exact `--events` et la forme
+                // `--events=` sont gérées par les bras dédiés ci-dessous).
+                a.events = other.trim_start_matches("-e").to_string()
+            }
+            other if other.starts_with("--events=") => {
+                a.events = other.trim_start_matches("--events=").to_string()
+            }
             "-p" | "--profile" => a.profile = next(&mut it)?,
             "-N" | "--no-noise" => a.no_noise = true,
             "-I" | "--ioc" => a.ioc = next(&mut it)?,
@@ -233,6 +249,15 @@ fn parse_opt_int(s: &str, opt: &str) -> Result<usize> {
 
 fn scan_main(argv: &[String]) -> Result<()> {
     let args = parse_scan_args(argv)?;
+
+    // -e/--events : filtre d'entrée par event_id (supplément Rust, le scan
+    // nushell n'a pas cette option). Valeur non numérique -> erreur d'usage
+    // (code 2) tout de suite, avant toute lecture de fichier.
+    let events: Vec<i64> = if args.events.trim().is_empty() {
+        Vec::new()
+    } else {
+        parse_event_ids(&args.events)?
+    };
 
     // Propagation aux modules via variables d'environnement processus
     // (KUNAI_PROFILE lu par cfg::current_profile, KUNAI_NOISE par engine,
@@ -318,6 +343,17 @@ fn scan_main(argv: &[String]) -> Result<()> {
             ),
             || format!("lecture de {}", eff_file.display()),
         )?;
+
+        // Filtre par event_id demandé via -e : on réduit `base` AVANT la
+        // détection de famille et le rapport (miroir de la sémantique de
+        // filter_events_main). Listes vide -> base inchangée.
+        let base = if events.is_empty() {
+            base
+        } else {
+            // `events` non vide ici => `args.events` n'était pas vide.
+            println!("\x1b[36m🔎 filtre event_id: {}\x1b[0m", args.events);
+            base.filter(load::is_in_df_i64("event_info_id", &events))
+        };
 
         // Badge HONNÊTE (écart O2) : le port Rust ne convertit jamais, donc on
         // n'affiche ni "[converted -> ...]" ni "[parquet cache: ...]" (qui

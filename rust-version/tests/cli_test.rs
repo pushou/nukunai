@@ -607,3 +607,76 @@ fn filter_events_lazy_is_noop() {
     assert!(out.exists(), "--lazy ne doit pas empêcher la sauvegarde");
     let _ = fs::remove_file(&out);
 }
+
+// =====================================================================
+// -e/--events sur le SCAN : filtre d'entrée par event_id (supplément Rust)
+// =====================================================================
+
+#[test]
+fn scan_events_accepted_and_reported() {
+    // La commande de l'utilisateur `-f all -n 20000 -e 1 <fichier>` doit
+    // marcher : -e est désormais une option du scan (et pas seulement de
+    // filter-events). Le filtre est répercuté sur stdout.
+    let f = isolated_fixture_copy("scan-e");
+    let r = run(&["-f", "connect", "-n", "5", "-e", "1,61", f.to_str().unwrap()]);
+    assert_eq!(r.code, 0, "stdout:\n{}\nstderr:\n{}", r.stdout, r.stderr);
+    assert!(
+        r.stdout.contains("filtre event_id: 1,61"),
+        "stdout doit répercuter la liste d'ids :\n{}",
+        r.stdout
+    );
+    // Le badge honnête de lecture est conservé (le filtre ne change pas le
+    // mode de lecture).
+    assert!(r.stdout.contains("[lecture directe:"), "stdout:\n{}", r.stdout);
+}
+
+#[test]
+fn scan_events_unknown_id_zeroes_family() {
+    // id 999999 jamais présent dans le fixture : la base après filtre est
+    // vide, la famille doit donc remonter 0 alertes. Vérifie que le filtre
+    // agit bien SUR la détection (pas seulement accepté en surface).
+    let f = isolated_fixture_copy("scan-e-zero");
+    let r = run(&["-f", "connect", "-n", "5", "-e", "999999", f.to_str().unwrap()]);
+    assert_eq!(r.code, 0, "stdout:\n{}\nstderr:\n{}", r.stdout, r.stderr);
+    let line = counter_line(&r.stdout);
+    assert!(
+        line.contains("0 alerts"),
+        "la famille connect doit remonter 0 alertes avec un id inconnu :\n{}",
+        line
+    );
+}
+
+#[test]
+fn scan_events_non_numeric_exits_2() {
+    // `-e abc` sur le scan : erreur d'usage (code 2) comme sur
+    // filter-events / --num, pas une erreur fatale.
+    let f = isolated_fixture_copy("scan-e-bad");
+    let r = run(&["-f", "connect", "-e", "abc", f.to_str().unwrap()]);
+    assert_eq!(r.code, 2, "stdout:\n{}\nstderr:\n{}", r.stdout, r.stderr);
+    assert!(
+        r.stderr.contains("invalide"),
+        "stderr doit signaler la valeur invalide :\n{}",
+        r.stderr
+    );
+}
+
+#[test]
+fn scan_events_eq_and_collapsed_forms() {
+    // Formes `--events=1`, `-e1` (collée) : mêmes résultats que `-e 1`.
+    let f = isolated_fixture_copy("scan-e-forms");
+    let a = run(&["-f", "connect", "-n", "5", "--events=1", f.to_str().unwrap()]);
+    assert_eq!(a.code, 0, "stdout:\n{}\nstderr:\n{}", a.stdout, a.stderr);
+    assert!(a.stdout.contains("filtre event_id: 1"), "stdout:\n{}", a.stdout);
+    let b = run(&["-f", "connect", "-n", "5", "-e1", f.to_str().unwrap()]);
+    assert_eq!(b.code, 0, "stdout:\n{}\nstderr:\n{}", b.stdout, b.stderr);
+    assert!(b.stdout.contains("filtre event_id: 1"), "stdout:\n{}", b.stdout);
+    // Le vrai `--events=1000000` (inconnu) doit vider la famille, preuve que
+    // la forme =valeur filtre réellement.
+    let c = run(&["-f", "connect", "-n", "5", "--events=1000000", f.to_str().unwrap()]);
+    assert_eq!(c.code, 0, "stdout:\n{}\nstderr:\n{}", c.stdout, c.stderr);
+    assert!(
+        counter_line(&c.stdout).contains("0 alerts"),
+        "--events=<id inconnu> doit vider la famille :\n{}",
+        counter_line(&c.stdout)
+    );
+}

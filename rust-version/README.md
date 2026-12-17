@@ -55,6 +55,7 @@ cd rust-version
 cargo build --release
 ./target/release/nukunai_rust --help
 ./target/release/nukunai_rust -f connect -n 20 ../logs/ngsoti/<hash>/kunai.jsonl
+./target/release/nukunai_rust -f all -n 20000 -e 1,61 <fichier>   # filtre d'entrée par event_id (supplément Rust)
 ./target/release/nukunai_rust to-parquet <fichier.jsonl.gz> [--output out.parquet]
 ./target/release/nukunai_rust filter-events <fichier> -e <ids[,ids]> [--save]
 ```
@@ -90,7 +91,7 @@ invalide) ; ensuite ~30 s.
 | `tests/report_test.rs` (4) | contenu du rapport : 10 familles ordonnées, compteurs markdown = hauteurs, JSON parseable |
 | `tests/report_truth_test.rs` (3) | **vérité terrain du rapport** : `.md` octet par octet, `.json` intégral, SHA-256 pur Rust (sans dépendance) recalculé et égal au digest versionné |
 | `tests/rules_test.rs` (22) | prédicats et cas limites sensibles : `::ffff:172.16.`, NTP 123, listes vides, ports inhabituels |
-| `tests/cli_test.rs` (17) | contrat CLI : codes de sortie (2 comme argparse), badge honnête, flags sans effet acceptés, et la sous-commande `filter-events` (nom de sortie, `-e 0`, id non numérique) |
+| `tests/cli_test.rs` (21) | contrat CLI : codes de sortie (2 comme argparse), badge honnête, flags sans effet acceptés, la sous-commande `filter-events` (nom de sortie, `-e 0`, id non numérique) et `-e/--events` sur le scan (supplément Rust) |
 | `tests/load_test.rs` (2) | dépliage `data`/`info` du ndjson et détection gzip d'un `.jsonl.gz` |
 | `tests/lecture_parquet.rs` (21) | **le second lecteur Parquet** : SHA-256 FIPS, décodage des pages, pavage du corps, démolitions (section 7) |
 | `nukunai_thrift` (3) | le décodeur Thrift Compact extrait en crate : stop, zigzag, struct imbriquée |

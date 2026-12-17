@@ -49,6 +49,7 @@ décrite en §8 et le filtrage en §8 bis.
 |---|---|---|---|
 | `-f, --family` | | `all` | Famille à détecter : `all`, ou une seule parmi les 10 (§4). |
 | `-n, --num` | | `20` | Nombre de lignes **affichées dans le terminal** par famille. N'affecte PAS le rapport écrit (§5). |
+| `-e, --events` | | (vide) | **Supplément Rust** : ne conserver en entrée que les lignes dont l'`event_id` figure dans la liste CSV (ex. `1,61`). Le scan nushell n'a pas cette option ; sémantique identique à `filter-events` (§8 bis) : liste vide = aucun filtre, `-e 0` filtre littéralement (0 ligne sauf id 0). S'applique à la détection ET au rapport écrit (§5). |
 | `-p, --profile` | | `all` | Fonctions `local_cfg` actives, en CSV : `dns,network`. Voir §6. |
 | `-N, --no-noise` | | (non) | Supprime le bruit système bénin (pose `KUNAI_NOISE`). |
 | `-I, --ioc` | | `misp.iocs` | Fichier IOC MISP (JSONL) pour la famille `ioc`. |
@@ -58,7 +59,8 @@ décrite en §8 et le filtrage en §8 bis.
 | | `-h, --help` | | Affiche l'aide. |
 
 **Forme `--opt=valeur` acceptée partout** (supplément Rust, absent des
-références Python/nushell) : `--family=connect`, `--num=5`, `--profile=dns,elk`.
+références Python/nushell) : `--family=connect`, `--num=5`, `--profile=dns,elk`,
+`--events=1,61`. Forme courte collée acceptée aussi : `-e1,61`.
 
 **Options acceptées mais SANS EFFET** — conservées uniquement pour la
 compatibilité de ligne de commande avec le Python/nushell :
@@ -359,3 +361,6 @@ cargo run --release --quiet --example gen_report
   machine-spécifique), pas un fichier « évident ».
 - `filter-events -e 0` ne veut **pas** dire « pas de filtre » : le script
   nushell filtre littéralement (`is-in [0]`), donc 0 ligne conservée (§8 bis).
+- Sur le **scan**, `-e/--events` est un **supplément Rust** (le scan nushell n'a
+  pas cette option) : vide = aucun filtre ; `-e 0` filtre littéralement comme
+  `filter-events`. Valeur non numérique = code 2 (§9).
